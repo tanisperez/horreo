@@ -15,6 +15,7 @@ use horreo_fs::trash_bin::Trashed;
 use horreo_fs::watch::FolderWatcher;
 use horreo_net::Credentials;
 use telaio_app::update::Updater;
+use telaio_app::window::WindowCorners as _;
 use telaio_ui::components::{Splitter, SplitterDrag, WorkspaceSwitcherState};
 
 use crate::actions::*;
@@ -306,6 +307,8 @@ impl Render for AppView {
             .key_context("App")
             .size_full()
             .bg(palette.bg)
+            // Without it, the background shows its square corners behind the bars.
+            .window_corners(window, cx)
             .text_color(palette.fg)
             .on_action(cx.listener(|this, _: &GoBack, _, cx| this.step(false, cx)))
             .on_action(cx.listener(|this, _: &GoForward, _, cx| this.step(true, cx)))
