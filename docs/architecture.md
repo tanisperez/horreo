@@ -1,0 +1,72 @@
+# Architecture
+
+Hórreo is a Cargo workspace. Only `horreo-app` knows about windows: the other crates have no gpui
+and are tested without one.
+
+```
+horreo-app      window, views and state
+ ├─ horreo-cli      command line: --help, --version, --file-manager
+ │   └─ horreo-desktop
+ ├─ horreo-desktop  Win+E and Meta+E, folders by default, open with, clipboard, eject
+ ├─ horreo-net      shared folders: GVfs on Linux, UNC paths on Windows
+ ├─ horreo-fs       list, watch, search, copy, move, trash, compress
+ └─ horreo-core     entries, sorting, names, addresses, history (no IO)
+```
+
+`telaio-ui` gives the design system and the common components, `telaio-app` the application shell
+(language, logs, window, updater glue) and `telaio-update` the updater.
+
+## The window
+
+`AppView` (`views/root.rs`) holds the state of the window. Every other module of `views/` adds one
+part of it: the title bar, the side bar, each view, each dialog. The state without views lives in
+`state/` and is unit tested.
+
+A tab (`state/tab.rs`) shows a `Place`: a folder, the trash or a server with its shared folders. The
+selection keeps paths, not positions, so it survives sorting and a folder that changes.
+
+## Reading a folder
+
+1. The user opens `~/Documents`. The tab changes its place and the view asks for the listing on a
+   background thread.
+2. The result goes to `Tab::set_entries`, which filters and sorts it once. `render` never sorts nor
+   reads the disk.
+3. The view draws only the rows on screen (`uniform_list`), and only those ask for thumbnails.
+4. `horreo_fs::watch` tells when something changes in the folders on screen. There is no timer: an
+   idle window does no work.
+
+## Copying
+
+1. A paste makes a `Work` with the sources and the destination, and `start_job` runs it in its own
+   thread.
+2. The job writes to `.<id>-<n>.horreo-part` next to the destination and renames it at the end, so
+   a file with its final name is always complete.
+3. A name already taken stops the job, which asks the window and waits: replace, keep both or skip.
+4. The progress is read four times per second while a job runs, and never otherwise.
+5. Undo keeps what each job placed and takes it back: a copy goes to the trash, a move goes home.
+
+Closing the window with jobs running asks first, cancels them and waits until they remove what they
+left half done.
+
+## Shared folders
+
+A connected shared folder is a normal path. Listing, copying and opening files need nothing special,
+and files are never copied to a temporary folder to open them.
+
+- **Linux:** `gio mount smb://nas/photos`, which GVfs shows under
+  `/run/user/<id>/gvfs/smb-share:server=nas,share=photos`. Hórreo calls the `gio` command and links
+  no GNOME library. Passwords go to the keyring through `secret-tool`, with the scheme GNOME uses.
+- **Windows:** `\\nas\photos` directly. The password goes to Windows, which saves it if asked.
+
+A password is never logged nor written in the settings.
+
+## Hórreo as the file manager
+
+| System | What changes | Where |
+| --- | --- | --- |
+| Windows | Win+E and the Explorer button of the task bar | `HKCU\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}` |
+| KDE | Meta+E | the global shortcuts service, over D-Bus (`org.kde.kglobalaccel`) |
+| Linux | the application that opens folders | `inode/directory` in `~/.config/mimeapps.list` |
+
+The three are of the user alone and need no administrator. KDE rewrites its shortcuts file, so Hórreo
+asks the service and never edits the file.

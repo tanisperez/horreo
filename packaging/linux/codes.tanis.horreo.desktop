@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Hórreo
+GenericName=File Manager
+GenericName[es]=Gestor de archivos
+GenericName[gl]=Xestor de ficheiros
+GenericName[it]=Gestore di file
+Comment=Browse, copy and find files, on this computer and on the network
+Comment[es]=Explora, copia y busca archivos, en el equipo y en la red
+Comment[gl]=Explora, copia e busca ficheiros, no equipo e na rede
+Comment[it]=Esplora, copia e cerca file, sul computer e in rete
+Exec=horreo %U
+Icon=codes.tanis.horreo
+Terminal=false
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;x-scheme-handler/smb;
+Keywords=files;folders;explorer;finder;smb;network;disk;
+StartupNotify=true
+StartupWMClass=codes.tanis.horreo

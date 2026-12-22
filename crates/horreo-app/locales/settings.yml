@@ -113,7 +113,7 @@ _version: 2
 "settings.confirm_trash":
   en: "Ask before moving to the trash"
   es: "Preguntar antes de mover a la papelera"
-  gl: "Preguntar antes de mover ao lixo"
+  gl: "Preguntar antes de mover á papeleira"
   it: "Chiedi prima di spostare nel cestino"
 "settings.confirm_trash_detail":
   en: "Deleting for good always asks"

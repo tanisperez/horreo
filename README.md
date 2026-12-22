@@ -1,2 +1,108 @@
-# horreo
-Hórreo Files Explorer
+# Hórreo
+
+[![Latest release](https://img.shields.io/github/v/release/tanisperez/horreo)](https://github.com/tanisperez/horreo/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/tanisperez/horreo/build.yml?branch=main&label=build)](https://github.com/tanisperez/horreo/actions/workflows/build.yml)
+[![License](https://img.shields.io/github/license/tanisperez/horreo)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-blue)](https://github.com/tanisperez/horreo/releases/latest)
+
+A fast, native file explorer for Linux and Windows. Tabs, icon, list, column and gallery views,
+Quick look with the space bar, shared SMB folders, and copies that can be paused, undone and
+continued after a name conflict. No accounts, no telemetry. A *hórreo* is the raised granary of
+Galicia, where things are kept safe.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.webp">
+  <img src="docs/img/hero-light.webp" alt="The Hórreo window: the side bar with the favorites and the disks, and a folder in the icon view.">
+</picture>
+
+Look through pictures in the gallery:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/gallery-dark.webp">
+  <img src="docs/img/gallery-light.webp" alt="The gallery view: a large picture, its details beside it and a strip with the others.">
+</picture>
+
+## Install
+
+Every release on [GitHub](https://github.com/tanisperez/horreo/releases/latest) has packages for
+Linux x86_64 and Windows x86_64.
+
+### Linux
+
+```
+curl -fsSL https://raw.githubusercontent.com/tanisperez/horreo/main/packaging/linux/install.sh | bash
+```
+
+The script installs the latest release under `~/.local`, updates it when it runs again and removes
+it with `--uninstall`. There are also a `.deb`, a `.rpm`, an Arch package and an AppImage.
+
+Shared folders need GVfs with its SMB part, which GNOME installs by default and KDE does not:
+
+| Distribution | Command |
+| --- | --- |
+| Arch, CachyOS | `sudo pacman -S gvfs gvfs-smb` |
+| Debian, Ubuntu | `sudo apt install gvfs-backends gvfs-fuse` |
+| Fedora | `sudo dnf install gvfs-smb gvfs-fuse` |
+
+### Windows
+
+The installer needs no administrator rights. The packages are not signed yet, so SmartScreen shows
+a warning the first time. The portable zip has nothing to install.
+
+### Win+E and Meta+E
+
+Hórreo can open with the shortcut of the system's file manager, Win+E on Windows and Meta+E on KDE.
+It only takes it over when asked, in any of these places:
+
+- the Windows installer, with the option "Open Hórreo with Win+E instead of File Explorer";
+- the Linux install script, which asks on KDE, or takes it with `--file-manager`;
+- Settings, System;
+- a terminal, with `horreo --file-manager=on` (`off` gives it back, `status` shows how it is).
+
+On Linux the terminal command also makes Hórreo the application that opens folders. Uninstalling
+with the Windows installer or the install script gives everything back. Before removing a `.deb`,
+`.rpm` or Arch package, run `horreo --file-manager=off`.
+
+## Keys
+
+`F1` shows all of them. The ones used most:
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+1` to `Ctrl+4` | Icons, list, columns, gallery |
+| `Space` | Quick look |
+| `Ctrl+T`, `Ctrl+W` | New tab, close tab |
+| `Alt+Left`, `Alt+Right`, `Alt+Up` | Back, forward, parent folder |
+| `Ctrl+K` | Search files, folders and actions |
+| `Ctrl+F` | Find files under the folder |
+| `F2`, `Delete`, `Ctrl+Z` | Rename, move to the trash, undo |
+| `Ctrl+H` | Hidden files |
+
+## Building from source
+
+Rust stable and, on Linux, the development packages listed in
+[`build.yml`](.github/workflows/build.yml).
+
+```
+make run       # debug build
+make install   # release build under ~/.local
+```
+
+`make` alone lists every target.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Design system](docs/design-system.md)
+- [Translations](docs/i18n.md)
+- [Releasing](docs/releasing.md)
+
+## Built with
+
+[Rust](https://www.rust-lang.org), [gpui-kit](https://crates.io/crates/gpui-kit) and
+[telaio](https://github.com/tanisperez/telaio), the design system shared with
+[ted](https://github.com/tanisperez/ted) and [Postino](https://github.com/tanisperez/postino).
+
+## License
+
+[Apache-2.0](LICENSE)
