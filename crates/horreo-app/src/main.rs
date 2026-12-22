@@ -31,6 +31,7 @@ use views::AppView;
 const MIN_WINDOW_SIZE: (f32, f32) = (720.0, 480.0);
 
 fn main() -> ExitCode {
+    let start = std::time::Instant::now();
     let arguments = match horreo_cli::start(std::env::args_os().skip(1)) {
         Ok(arguments) => arguments,
         Err(code) => return code,
@@ -80,6 +81,9 @@ fn main() -> ExitCode {
                 telaio_ui::ThemeChoice::from(theme_choice).apply(Some(window), cx);
                 let view = cx.new(|cx| AppView::new(settings, targets, show_whats_new, window, cx));
                 let closing = view.downgrade();
+                window.on_next_frame(move |_, _| {
+                    log::debug!("first frame after {} ms", start.elapsed().as_millis());
+                });
                 window.on_window_should_close(cx, move |window, cx| {
                     closing
                         .update(cx, |view, cx| view.should_close(window, cx))

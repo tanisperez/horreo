@@ -2,10 +2,10 @@
 //! compared as numbers (`IMG_9` before `IMG_10`).
 
 use std::cmp::Ordering;
-use std::iter::Peekable;
-use std::str::Chars;
+use std::sync::Arc;
+use std::time::SystemTime;
 
-use crate::entry::Entry;
+use crate::entry::{Entry, FileKind};
 
 /// The column a folder is sorted by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
@@ -63,79 +63,119 @@ impl Sorting {
 
 /// Sorts `entries` in place. Folders stay first in both directions, and equal entries fall back
 /// to their name, so the order never depends on how the disk returned them.
-pub fn sort_entries(entries: &mut [Entry], sorting: Sorting) {
-    entries.sort_by(|a, b| {
-        b.is_folder().cmp(&a.is_folder()).then_with(|| {
-            let by_key = match sorting.key {
-                SortKey::Name => compare_names(&a.name, &b.name),
-                SortKey::Modified => a.modified.cmp(&b.modified),
-                SortKey::Size => a.size.cmp(&b.size),
-                SortKey::Kind => a
-                    .file_kind()
-                    .cmp(&b.file_kind())
-                    .then_with(|| a.extension().cmp(&b.extension())),
-            };
-            let by_key = match sorting.order {
-                SortOrder::Ascending => by_key,
-                SortOrder::Descending => by_key.reverse(),
-            };
-            by_key.then_with(|| compare_names(&a.name, &b.name))
+pub fn sort_entries(entries: &mut Vec<Arc<Entry>>, sorting: Sorting) {
+    // The names are prepared once: comparing them letter by letter takes a second with a hundred
+    // thousand files.
+    let mut keyed: Vec<(Vec<u8>, Column, Arc<Entry>)> = std::mem::take(entries)
+        .into_iter()
+        .map(|entry| {
+            (
+                name_key(&entry.name),
+                Column::of(&entry, sorting.key),
+                entry,
+            )
         })
+        .collect();
+    keyed.sort_unstable_by(|(a_name, a_column, a), (b_name, b_column, b)| {
+        let by_name = || a_name.cmp(b_name).then_with(|| a.name.cmp(&b.name));
+        let by_column = match sorting.key {
+            SortKey::Name => by_name(),
+            _ => a_column.cmp(b_column),
+        };
+        let by_column = match sorting.order {
+            SortOrder::Ascending => by_column,
+            SortOrder::Descending => by_column.reverse(),
+        };
+        b.is_folder()
+            .cmp(&a.is_folder())
+            .then(by_column)
+            .then_with(by_name)
+            // Two folders of a search may have a file with the same name.
+            .then_with(|| a.path.cmp(&b.path))
     });
+    entries.extend(keyed.into_iter().map(|(_, _, entry)| entry));
+}
+
+/// What an entry has in the column that sorts, besides its name.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Column {
+    Name,
+    Modified(Option<SystemTime>),
+    Size(Option<u64>),
+    Kind(FileKind, String),
+}
+
+impl Column {
+    fn of(entry: &Entry, key: SortKey) -> Self {
+        match key {
+            SortKey::Name => Column::Name,
+            SortKey::Modified => Column::Modified(entry.modified),
+            SortKey::Size => Column::Size(entry.size),
+            SortKey::Kind => Column::Kind(entry.file_kind(), entry.extension()),
+        }
+    }
 }
 
 /// Compares two names as people do: ignoring case and the accents of Spanish, Galician and
 /// Italian, and with each run of digits as one number.
 pub fn compare_names(a: &str, b: &str) -> Ordering {
-    let (mut left, mut right) = (a.chars().peekable(), b.chars().peekable());
-    loop {
-        match (left.peek().copied(), right.peek().copied()) {
-            (None, None) => return a.cmp(b),
-            (None, Some(_)) => return Ordering::Less,
-            (Some(_), None) => return Ordering::Greater,
-            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
-                let (x, y) = (digits(&mut left), digits(&mut right));
-                // Without leading zeros, the longer number is the bigger one: no overflow.
-                let order = x.len().cmp(&y.len()).then_with(|| x.cmp(&y));
-                if order != Ordering::Equal {
-                    return order;
-                }
-            }
-            (Some(x), Some(y)) => {
-                let order = fold(x).cmp(&fold(y));
-                if order != Ordering::Equal {
-                    return order;
-                }
-                left.next();
-                right.next();
-            }
-        }
-    }
+    name_key(a).cmp(&name_key(b)).then_with(|| a.cmp(b))
 }
 
-/// Takes a run of digits, without its leading zeros.
-fn digits(chars: &mut Peekable<Chars>) -> String {
-    let mut number = String::new();
-    while let Some(digit) = chars.next_if(char::is_ascii_digit) {
-        if !(number.is_empty() && digit == '0') {
-            number.push(digit);
+/// Bytes that sort as [`compare_names`] does.
+fn name_key(name: &str) -> Vec<u8> {
+    let mut key = Vec::with_capacity(name.len() + 4);
+    let bytes = name.as_bytes();
+    let mut index = 0;
+    while let Some(&byte) = bytes.get(index) {
+        if byte.is_ascii_digit() {
+            let run = bytes[index..]
+                .iter()
+                .take_while(|byte| byte.is_ascii_digit())
+                .count();
+            let number = &bytes[index..index + run];
+            let zeros = number.iter().take_while(|digit| **digit == b'0').count();
+            let number = &number[zeros..];
+            // Without leading zeros, the longer number is the bigger one: no overflow. The mark
+            // keeps numbers where digits go among the other characters.
+            key.push(b'0');
+            key.extend((number.len() as u32).to_be_bytes());
+            key.extend(number);
+            index += run;
+        } else if byte.is_ascii() {
+            key.push(byte.to_ascii_lowercase());
+            index += 1;
+        } else {
+            let Some(letter) = name[index..].chars().next() else {
+                break;
+            };
+            fold(letter, &mut key);
+            index += letter.len_utf8();
         }
     }
-    number
+    key
 }
 
-/// A letter without case or accent. `ñ` sorts right after `n`.
-fn fold(letter: char) -> (char, u8) {
+/// Adds a letter without case or accent. `ñ` sorts right after `n`.
+fn fold(letter: char, key: &mut Vec<u8>) {
     let lower = letter.to_lowercase().next().unwrap_or(letter);
-    match lower {
-        'á' | 'à' | 'ä' | 'â' => ('a', 0),
-        'é' | 'è' | 'ë' | 'ê' => ('e', 0),
-        'í' | 'ì' | 'ï' | 'î' => ('i', 0),
-        'ó' | 'ò' | 'ö' | 'ô' => ('o', 0),
-        'ú' | 'ù' | 'ü' | 'û' => ('u', 0),
-        'ñ' => ('n', 1),
-        other => (other, 0),
-    }
+    let plain = match lower {
+        'á' | 'à' | 'ä' | 'â' => b'a',
+        'é' | 'è' | 'ë' | 'ê' => b'e',
+        'í' | 'ì' | 'ï' | 'î' => b'i',
+        'ó' | 'ò' | 'ö' | 'ô' => b'o',
+        'ú' | 'ù' | 'ü' | 'û' => b'u',
+        // Higher than any byte of a letter, so it goes after an `n` followed by anything.
+        'ñ' => {
+            key.extend([b'n', 0xff]);
+            return;
+        }
+        other => {
+            key.extend(other.encode_utf8(&mut [0; 4]).as_bytes());
+            return;
+        }
+    };
+    key.push(plain);
 }
 
 #[cfg(test)]
@@ -147,8 +187,8 @@ mod tests {
     use super::*;
     use crate::entry::EntryKind;
 
-    fn entry(name: &str, kind: EntryKind, size: u64, age: u64) -> Entry {
-        Entry {
+    fn entry(name: &str, kind: EntryKind, size: u64, age: u64) -> Arc<Entry> {
+        Arc::new(Entry {
             name: name.into(),
             path: format!("/x/{name}").into(),
             kind,
@@ -156,10 +196,10 @@ mod tests {
             modified: Some(UNIX_EPOCH + Duration::from_secs(age)),
             hidden: false,
             symlink: false,
-        }
+        })
     }
 
-    fn names(entries: &[Entry]) -> Vec<&str> {
+    fn names(entries: &[Arc<Entry>]) -> Vec<&str> {
         entries.iter().map(|entry| entry.name.as_str()).collect()
     }
 
@@ -171,6 +211,28 @@ mod tests {
             compare_names("v99999999999999999999999", "v100000000000000000000000"),
             Ordering::Less
         );
+    }
+
+    #[test]
+    fn numbers_and_the_letter_after_n_keep_their_place() {
+        for (before, after) in [
+            ("a", "a1"),
+            ("a!", "a1"),
+            ("a1", "ab"),
+            ("a1b", "a01c"),
+            ("a0", "a1"),
+            ("nz", "ñ"),
+            ("ñz", "o"),
+            ("a 2", "a 10"),
+            ("file", "file.txt"),
+        ] {
+            assert_eq!(
+                compare_names(before, after),
+                Ordering::Less,
+                "{before} {after}"
+            );
+        }
+        assert_ne!(compare_names("a007", "a7"), Ordering::Equal);
     }
 
     #[test]

@@ -264,7 +264,7 @@ impl AppView {
             [entry] => horreo_core::name::split(&entry.name).0.to_string(),
             _ => Place::Folder(folder.clone()).name(),
         };
-        let paths = entries.into_iter().map(|entry| entry.path).collect();
+        let paths = entries.iter().map(|entry| entry.path.clone()).collect();
         self.start_job(Work::Compress(paths, folder, name), window, cx);
     }
 

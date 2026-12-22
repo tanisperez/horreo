@@ -47,7 +47,7 @@ pub struct Find {
     kind: Option<KindFilter>,
     date: Option<DateFilter>,
     text: String,
-    found: Vec<Entry>,
+    found: Vec<Arc<Entry>>,
     /// `None` while it runs.
     outcome: Option<Outcome>,
     cancel: Arc<AtomicBool>,
@@ -153,10 +153,10 @@ impl AppView {
         let running = find.outcome.is_none();
         cx.notify();
         if !running {
-            tab.state.set_entries(Vec::new());
+            tab.state.set_entries(Vec::new(), None);
             return;
         }
-        let (send, receive) = async_channel::unbounded::<Vec<Entry>>();
+        let (send, receive) = async_channel::unbounded::<Vec<Arc<Entry>>>();
         let stop = cancel.clone();
         let work = cx.background_executor().clone();
         let walk = cx.background_spawn(async move {
@@ -195,7 +195,7 @@ impl AppView {
         &mut self,
         tab: u64,
         search: &Arc<AtomicBool>,
-        entries: Vec<Entry>,
+        entries: Vec<Arc<Entry>>,
         outcome: Option<Outcome>,
         cx: &mut Context<Self>,
     ) {
@@ -211,7 +211,7 @@ impl AppView {
         }
         find.found.extend(entries);
         find.outcome = outcome;
-        tab.state.set_entries(find.found.clone());
+        tab.state.set_entries(find.found.clone(), None);
         cx.notify();
     }
 

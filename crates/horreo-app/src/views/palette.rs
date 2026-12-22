@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem};
@@ -46,7 +47,7 @@ struct Ranked {
 /// What a row does.
 enum Chosen {
     Go(PathBuf),
-    Open(Entry),
+    Open(Arc<Entry>),
     Find(String),
     Run(Box<dyn Action>),
 }
@@ -172,7 +173,7 @@ impl AppView {
                 ranked.files = rank_paths(&query, names.iter().map(String::as_str), MAX_FILES);
                 ranked.query = Some(query.clone());
             }
-            let entries: Vec<(Entry, Vec<usize>)> = ranked
+            let entries: Vec<(Arc<Entry>, Vec<usize>)> = ranked
                 .files
                 .iter()
                 .map(|found| (rows[found.index].entry.clone(), found.positions.clone()))
@@ -208,7 +209,7 @@ impl AppView {
 /// What the palette shows for a query.
 struct Content<'a> {
     query: String,
-    entries: Vec<(Entry, Vec<usize>)>,
+    entries: Vec<(Arc<Entry>, Vec<usize>)>,
     best_file: Option<i32>,
     recents: &'a [(PathBuf, String)],
     commands: &'a [PaletteAction],

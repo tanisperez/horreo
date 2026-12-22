@@ -2,6 +2,7 @@
 //! when this computer cannot open them.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -49,17 +50,19 @@ enum Opened {
 }
 
 /// The shares of a server as folders. Their path is the address: opening one connects it.
-pub(super) fn share_entries(shares: Vec<Found>) -> Vec<Entry> {
+pub(super) fn share_entries(shares: Vec<Found>) -> Vec<Arc<Entry>> {
     shares
         .into_iter()
-        .map(|share| Entry {
-            name: share.name,
-            path: PathBuf::from(share.address.url()),
-            kind: EntryKind::Folder,
-            size: None,
-            modified: None,
-            hidden: false,
-            symlink: false,
+        .map(|share| {
+            Arc::new(Entry {
+                name: share.name,
+                path: PathBuf::from(share.address.url()),
+                kind: EntryKind::Folder,
+                size: None,
+                modified: None,
+                hidden: false,
+                symlink: false,
+            })
         })
         .collect()
 }

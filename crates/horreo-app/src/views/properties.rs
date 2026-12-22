@@ -27,7 +27,7 @@ use super::root::AppView;
 
 /// What the dialog shows, and the count that runs behind.
 struct Properties {
-    entries: Vec<Entry>,
+    entries: Vec<Arc<Entry>>,
     location: String,
     details: Option<Details>,
     /// The bytes and the files, once counted.
@@ -56,7 +56,7 @@ impl AppView {
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(entry) = read.await {
                 let _ = this.update_in(cx, |view, window, cx| {
-                    view.open_properties(vec![entry], window, cx);
+                    view.open_properties(vec![Arc::new(entry)], window, cx);
                 });
             }
         })
@@ -65,7 +65,7 @@ impl AppView {
 
     fn open_properties(
         &mut self,
-        entries: Vec<Entry>,
+        entries: Vec<Arc<Entry>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -188,7 +188,7 @@ impl AppView {
 
 fn rows(state: &Properties) -> Vec<(String, String)> {
     let mut rows = vec![(t!("fact.location").into_owned(), state.location.clone())];
-    let folders = state.entries.iter().any(Entry::is_folder);
+    let folders = state.entries.iter().any(|entry| entry.is_folder());
     rows.push((
         t!("fact.size").into_owned(),
         match state.total {

@@ -3,23 +3,44 @@
 use std::fs::{self, DirEntry, Metadata};
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 
 use horreo_core::{Entry, EntryKind};
 
 /// Every item of `folder`, hidden ones included, in no order. An item that disappears or cannot
 /// be read while listing is still shown, without its size: only the folder itself fails.
-pub fn read_folder(folder: &Path) -> io::Result<Vec<Entry>> {
-    let mut entries = Vec::new();
-    for item in fs::read_dir(folder)? {
-        match item {
-            Ok(item) => entries.push(entry(&item)),
-            Err(error) => log::debug!("an item of a folder could not be read: {error}"),
-        }
+pub fn read_folder(folder: &Path) -> io::Result<Vec<Arc<Entry>>> {
+    let items: Vec<DirEntry> = fs::read_dir(folder)?
+        .filter_map(|item| {
+            item.map_err(|error| log::debug!("an item of a folder could not be read: {error}"))
+                .ok()
+        })
+        .collect();
+    let read = |items: &[DirEntry]| -> Vec<Arc<Entry>> {
+        items.iter().map(|item| Arc::new(entry(item))).collect()
+    };
+    // The names come together, but Linux gives the size and the date of each file apart. Windows
+    // gives everything at once.
+    let threads = std::thread::available_parallelism().map_or(1, |threads| threads.get().min(8));
+    if cfg!(windows) || items.len() < PARALLEL || threads == 1 {
+        return Ok(read(&items));
     }
-    Ok(entries)
+    Ok(std::thread::scope(|scope| {
+        let parts: Vec<_> = items
+            .chunks(items.len().div_ceil(threads))
+            .map(|part| scope.spawn(move || read(part)))
+            .collect();
+        parts
+            .into_iter()
+            .flat_map(|part| part.join().unwrap_or_default())
+            .collect()
+    }))
 }
 
-fn entry(item: &DirEntry) -> Entry {
+/// Items from which several threads read faster than one.
+const PARALLEL: usize = 2000;
+
+pub(crate) fn entry(item: &DirEntry) -> Entry {
     let path = item.path();
     let symlink = item.file_type().is_ok_and(|kind| kind.is_symlink());
     // `DirEntry::metadata` does not follow a link, and on Windows costs no extra call.
@@ -71,6 +92,16 @@ fn build(
     }
 }
 
+/// Whether an item is hidden, without asking the disk again.
+pub(crate) fn is_hidden_item(item: &DirEntry) -> bool {
+    // Only Windows needs it, and there it came with the name.
+    let own = match cfg!(windows) {
+        true => item.metadata().ok(),
+        false => None,
+    };
+    is_hidden(&item.file_name().to_string_lossy(), own.as_ref())
+}
+
 #[cfg(windows)]
 fn is_hidden(name: &str, metadata: Option<&Metadata>) -> bool {
     use std::os::windows::fs::MetadataExt;
@@ -102,7 +133,20 @@ mod tests {
         assert!(entries[1].is_folder());
         assert_eq!(entries[1].size, None);
         assert_eq!(entries[2].size, Some(5));
-        assert_eq!(read_entry(&entries[2].path).unwrap(), entries[2]);
+        assert_eq!(read_entry(&entries[2].path).unwrap(), *entries[2]);
+    }
+
+    #[test]
+    fn a_large_folder_lists_every_item_once() {
+        let dir = tempfile::tempdir().unwrap();
+        for index in 0..PARALLEL + 5 {
+            fs::write(dir.path().join(index.to_string()), "x").unwrap();
+        }
+        let mut entries = read_folder(dir.path()).unwrap();
+        entries.sort_by(|a, b| a.path.cmp(&b.path));
+        entries.dedup();
+        assert_eq!(entries.len(), PARALLEL + 5);
+        assert!(entries.iter().all(|entry| entry.size == Some(1)));
     }
 
     #[cfg(unix)]

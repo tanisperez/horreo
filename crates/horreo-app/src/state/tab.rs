@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use horreo_core::{Entry, History, Sorting, sort_entries};
 
@@ -24,7 +25,7 @@ pub enum Listing {
 /// One row of the list view, or one item of the others.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
-    pub entry: Entry,
+    pub entry: Arc<Entry>,
     /// How deep it is under expanded folders.
     pub depth: usize,
 }
@@ -39,11 +40,11 @@ pub struct Tab {
     pub listing: Listing,
     /// Changes with every place, so a listing that arrives late is recognized.
     pub generation: u64,
-    entries: Vec<Entry>,
+    entries: Vec<Arc<Entry>>,
     /// The items of other folders on screen: the expanded ones and the columns.
-    folders: HashMap<PathBuf, Vec<Entry>>,
+    folders: HashMap<PathBuf, Vec<Arc<Entry>>>,
     /// What the columns show of [`Self::folders`]: without the hidden ones unless asked for.
-    visible_folders: HashMap<PathBuf, Rc<Vec<Entry>>>,
+    visible_folders: HashMap<PathBuf, Rc<Vec<Arc<Entry>>>>,
     expanded: HashSet<PathBuf>,
     rows: Rc<Vec<Row>>,
     pub selection: Selection,
@@ -80,7 +81,7 @@ impl Tab {
             self.searching = Some(self.view);
             self.view = ViewMode::List;
             self.entered();
-            self.set_entries(Vec::new());
+            self.set_entries(Vec::new(), None);
         }
     }
 
@@ -163,6 +164,9 @@ impl Tab {
     }
 
     fn apply_pending(&mut self) {
+        if self.pending.is_empty() {
+            return;
+        }
         let found: Vec<PathBuf> = self
             .rows
             .iter()
@@ -181,11 +185,14 @@ impl Tab {
         !self.pending.is_empty()
     }
 
-    /// The items of the place, just listed.
-    pub fn set_entries(&mut self, entries: Vec<Entry>) {
+    /// The items of the place, just listed. `sorted` is how they already are.
+    pub fn set_entries(&mut self, mut entries: Vec<Arc<Entry>>, sorted: Option<Sorting>) {
+        if sorted != Some(self.sorting) {
+            sort_entries(&mut entries, self.sorting);
+        }
         self.entries = entries;
         self.listing = Listing::Ready;
-        self.sort();
+        self.rebuild();
     }
 
     pub fn set_failed(&mut self, message: String) {
@@ -195,14 +202,21 @@ impl Tab {
     }
 
     /// The items of an expanded folder or of a column.
-    pub fn set_folder(&mut self, folder: PathBuf, mut entries: Vec<Entry>) {
-        sort_entries(&mut entries, self.sorting);
+    pub fn set_folder(
+        &mut self,
+        folder: PathBuf,
+        mut entries: Vec<Arc<Entry>>,
+        sorted: Option<Sorting>,
+    ) {
+        if sorted != Some(self.sorting) {
+            sort_entries(&mut entries, self.sorting);
+        }
         self.folders.insert(folder, entries);
         self.rebuild();
     }
 
     /// The visible items of a folder of [`Tab::set_folder`]. Cheap to clone.
-    pub fn folder(&self, folder: &Path) -> Option<Rc<Vec<Entry>>> {
+    pub fn folder(&self, folder: &Path) -> Option<Rc<Vec<Arc<Entry>>>> {
         self.visible_folders.get(folder).cloned()
     }
 
@@ -213,7 +227,10 @@ impl Tab {
             .retain(|folder, _| shown.contains(folder));
     }
 
-    fn visible<'a>(&self, entries: &'a [Entry]) -> impl Iterator<Item = &'a Entry> + use<'a> {
+    fn visible<'a>(
+        &self,
+        entries: &'a [Arc<Entry>],
+    ) -> impl Iterator<Item = &'a Arc<Entry>> + use<'a> {
         let hidden = self.show_hidden;
         entries.iter().filter(move |entry| hidden || !entry.hidden)
     }
@@ -294,24 +311,24 @@ impl Tab {
                 .collect(),
             _ => HashMap::new(),
         };
-        let mut rows = Vec::new();
+        let mut rows = Vec::with_capacity(self.entries.len());
         self.append(&self.entries, 0, &mut rows);
         self.rows = Rc::new(rows);
-        let shown: HashSet<&Path> = self
-            .rows
-            .iter()
-            .map(|row| row.entry.path.as_path())
-            .collect();
-        if self.listing == Listing::Ready {
+        if self.listing == Listing::Ready && !self.selection.is_empty() {
+            let shown: HashSet<&Path> = self
+                .rows
+                .iter()
+                .map(|row| row.entry.path.as_path())
+                .collect();
             self.selection.retain(|path| shown.contains(path));
         }
         self.apply_pending();
     }
 
-    fn append(&self, entries: &[Entry], depth: usize, rows: &mut Vec<Row>) {
+    fn append(&self, entries: &[Arc<Entry>], depth: usize, rows: &mut Vec<Row>) {
         for entry in self.visible(entries) {
             rows.push(Row {
-                entry: entry.clone(),
+                entry: Arc::clone(entry),
                 depth,
             });
             if self.view == ViewMode::List
@@ -371,7 +388,7 @@ impl Tab {
         self.selection.ordered(self.order())
     }
 
-    pub fn selected_entries(&self) -> Vec<Entry> {
+    pub fn selected_entries(&self) -> Vec<Arc<Entry>> {
         self.rows
             .iter()
             .filter(|row| self.selection.contains(&row.entry.path))
@@ -408,10 +425,10 @@ mod tests {
 
     use super::*;
 
-    fn entry(path: &str, kind: EntryKind) -> Entry {
+    fn entry(path: &str, kind: EntryKind) -> Arc<Entry> {
         let path = PathBuf::from(path);
         let name = horreo_core::crumbs::name_of(&path);
-        Entry {
+        Arc::new(Entry {
             hidden: name.starts_with('.'),
             name,
             path,
@@ -419,18 +436,21 @@ mod tests {
             size: None,
             modified: None,
             symlink: false,
-        }
+        })
     }
 
     fn tab(view: ViewMode) -> Tab {
         let place = Place::Folder("/x".into());
         let mut tab = Tab::new(1, place, view, Sorting::default(), false);
-        tab.set_entries(vec![
-            entry("/x/b.txt", EntryKind::File),
-            entry("/x/.hidden", EntryKind::File),
-            entry("/x/Docs", EntryKind::Folder),
-            entry("/x/a.txt", EntryKind::File),
-        ]);
+        tab.set_entries(
+            vec![
+                entry("/x/b.txt", EntryKind::File),
+                entry("/x/.hidden", EntryKind::File),
+                entry("/x/Docs", EntryKind::Folder),
+                entry("/x/a.txt", EntryKind::File),
+            ],
+            None,
+        );
         tab
     }
 
@@ -446,7 +466,7 @@ mod tests {
         let mut tab = tab(ViewMode::List);
         assert_eq!(names(&tab), ["Docs", "a.txt", "b.txt"]);
         let docs = tab.toggle_expanded(Path::new("/x/Docs")).unwrap();
-        tab.set_folder(docs, vec![entry("/x/Docs/c.txt", EntryKind::File)]);
+        tab.set_folder(docs, vec![entry("/x/Docs/c.txt", EntryKind::File)], None);
         assert_eq!(names(&tab), ["Docs", " c.txt", "a.txt", "b.txt"]);
         tab.set_view(ViewMode::Icons);
         assert_eq!(names(&tab), ["Docs", "a.txt", "b.txt"]);
@@ -460,7 +480,7 @@ mod tests {
         let mut tab = tab(ViewMode::Icons);
         tab.start_search();
         assert_eq!((tab.view, tab.rows().len()), (ViewMode::List, 0));
-        tab.set_entries(vec![entry("/x/Docs/deep.txt", EntryKind::File)]);
+        tab.set_entries(vec![entry("/x/Docs/deep.txt", EntryKind::File)], None);
         assert_eq!(tab.rows().len(), 1);
         tab.go(Place::Folder("/x/Docs".into()));
         assert!(!tab.is_searching());
@@ -494,10 +514,13 @@ mod tests {
         assert!(tab.go(Place::Folder("/x/Docs".into())));
         assert_eq!(tab.listing, Listing::Loading);
         assert!(tab.step(false));
-        tab.set_entries(vec![
-            entry("/x/Docs", EntryKind::Folder),
-            entry("/x/a.txt", EntryKind::File),
-        ]);
+        tab.set_entries(
+            vec![
+                entry("/x/Docs", EntryKind::Folder),
+                entry("/x/a.txt", EntryKind::File),
+            ],
+            None,
+        );
         assert_eq!(tab.selected_paths(), [Path::new("/x/Docs")]);
         assert!(!tab.is_selecting());
     }

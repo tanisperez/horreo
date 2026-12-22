@@ -1,6 +1,7 @@
 //! The menu of the right click: on items, on the empty part of a folder and in the trash.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
@@ -113,7 +114,7 @@ fn folder_menu(menu: PopupMenu, state: &AppView) -> PopupMenu {
 fn files_menu(
     view: &Entity<AppView>,
     menu: PopupMenu,
-    entries: &[Entry],
+    entries: &[Arc<Entry>],
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {

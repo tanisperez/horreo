@@ -1,12 +1,14 @@
 //! Finding files by name under a folder.
 
 use std::collections::VecDeque;
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use horreo_core::Entry;
 
-use crate::list::read_folder;
+use crate::list;
 
 /// Matches after which a search stops: nobody reads further, and the list stays light.
 pub const LIMIT: usize = 2000;
@@ -30,7 +32,7 @@ pub fn search(
     hidden: bool,
     cancel: &AtomicBool,
     accepts: impl Fn(&Entry) -> bool,
-    mut found: impl FnMut(Vec<Entry>),
+    mut found: impl FnMut(Vec<Arc<Entry>>),
 ) -> Outcome {
     let text = text.trim().to_lowercase();
     if text.is_empty() {
@@ -43,16 +45,24 @@ pub fn search(
             return Outcome::Cancelled;
         }
         // A folder without permission is skipped, as every search does.
-        let Ok(entries) = read_folder(&folder) else {
+        let Ok(items) = fs::read_dir(&folder) else {
             continue;
         };
         let mut matches = Vec::new();
-        for entry in entries.into_iter().filter(|entry| hidden || !entry.hidden) {
-            if entry.is_folder() && !entry.symlink {
-                pending.push_back(entry.path.clone());
+        for item in items.flatten() {
+            if !hidden && list::is_hidden_item(&item) {
+                continue;
             }
-            if entry.name.to_lowercase().contains(&text) && accepts(&entry) {
-                matches.push(entry);
+            // The type comes with the name. The size and the date are only read for a match.
+            if item.file_type().is_ok_and(|kind| kind.is_dir()) {
+                pending.push_back(item.path());
+            }
+            let name = item.file_name();
+            if name.to_string_lossy().to_lowercase().contains(&text) {
+                let entry = list::entry(&item);
+                if accepts(&entry) {
+                    matches.push(Arc::new(entry));
+                }
             }
         }
         matches.truncate(LIMIT - count);
@@ -83,7 +93,7 @@ mod tests {
             &AtomicBool::new(false),
             |_| true,
             |found| {
-                all.extend(found.into_iter().map(|entry| entry.name));
+                all.extend(found.iter().map(|entry| entry.name.clone()));
             },
         );
         assert_eq!(outcome, Outcome::Finished);

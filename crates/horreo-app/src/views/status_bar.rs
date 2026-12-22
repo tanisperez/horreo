@@ -126,15 +126,19 @@ impl AppView {
         if selected == 0 {
             return format::items(total);
         }
-        let entries = tab.selected_entries();
         let text = format::selected(selected, total);
         // The size of a folder is not known without reading it.
-        match entries.iter().any(|entry| entry.is_folder()) {
-            true => text,
-            false => {
-                let bytes = entries.iter().filter_map(|entry| entry.size).sum();
-                format!("{text}, {}", format::bytes(bytes))
-            }
+        let bytes = tab
+            .rows()
+            .iter()
+            .filter(|row| tab.selection.contains(&row.entry.path))
+            .try_fold(0, |bytes, row| match row.entry.is_folder() {
+                true => None,
+                false => Some(bytes + row.entry.size.unwrap_or(0)),
+            });
+        match bytes {
+            None => text,
+            Some(bytes) => format!("{text}, {}", format::bytes(bytes)),
         }
     }
 

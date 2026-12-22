@@ -15,8 +15,8 @@ use super::root::AppView;
 
 /// The side of a thumbnail: the largest icon on a screen at 150%.
 const SIDE: u32 = 256;
-/// Thumbnails in memory, some 250 KB each at most.
-const LIMIT: usize = 600;
+/// Thumbnails in memory, some 250 KB each at most, besides the ones on screen.
+const LIMIT: usize = 240;
 /// Pictures read at the same time.
 const WORKERS: usize = 4;
 /// A larger file shows its page: reading it takes too long, above all from the network.
@@ -42,7 +42,24 @@ pub struct Thumbnails {
     /// The last one asked for goes first: it is on screen now.
     waiting: Vec<Key>,
     working: usize,
+    /// The frames drawn so far.
     clock: u64,
+}
+
+impl Thumbnails {
+    /// A new frame starts: what it does not ask for is no longer on screen.
+    pub(super) fn next_frame(&mut self) {
+        self.clock += 1;
+    }
+
+    fn on_screen(&self, used: u64) -> bool {
+        seen_lately(used, self.clock)
+    }
+}
+
+/// Whether something was drawn in this frame or the one before, which may be the last finished.
+fn seen_lately(used: u64, clock: u64) -> bool {
+    used + 1 >= clock
 }
 
 impl AppView {
@@ -60,7 +77,6 @@ impl AppView {
             return None;
         }
         let thumbnails = &mut self.thumbnails;
-        thumbnails.clock += 1;
         let clock = thumbnails.clock;
         let key = (entry.path.clone(), entry.modified);
         if let Some((thumbnail, used)) = thumbnails.kept.get_mut(&key) {
@@ -82,6 +98,16 @@ impl AppView {
         while self.thumbnails.working < WORKERS
             && let Some(key) = self.thumbnails.waiting.pop()
         {
+            // Scrolled away before its turn: it is asked for again if it comes back.
+            if self
+                .thumbnails
+                .kept
+                .get(&key)
+                .is_some_and(|(_, used)| !self.thumbnails.on_screen(*used))
+            {
+                self.thumbnails.kept.remove(&key);
+                continue;
+            }
             self.thumbnails.working += 1;
             let path = key.0.clone();
             let read = cx.background_spawn(async move { read(&path) });
@@ -110,6 +136,7 @@ impl AppView {
 
     /// Lets go of the ones not seen for longest, in memory and in the graphics card.
     fn forget_thumbnails(&mut self, cx: &mut Context<Self>) {
+        let clock = self.thumbnails.clock;
         let kept = &mut self.thumbnails.kept;
         if kept.len() <= LIMIT {
             return;
@@ -120,7 +147,9 @@ impl AppView {
         let oldest = used[LIMIT / 4];
         let mut gone = Vec::new();
         kept.retain(|_, (thumbnail, used)| {
-            let keep = *used > oldest || matches!(thumbnail, Thumbnail::Pending);
+            let keep = *used > oldest
+                || seen_lately(*used, clock)
+                || matches!(thumbnail, Thumbnail::Pending);
             if !keep && let Thumbnail::Ready(picture) = thumbnail {
                 gone.push(picture.clone());
             }

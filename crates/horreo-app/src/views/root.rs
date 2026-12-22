@@ -272,6 +272,7 @@ impl AppView {
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         log::trace!("render AppView");
+        self.thumbnails.next_frame();
         self.update_title(window);
         let palette = cx.palette();
         let sidebar = self.settings.show_sidebar;

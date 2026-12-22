@@ -1,12 +1,13 @@
 //! Going to places: listing them in the background, watching them, and the tabs.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::*;
 use gpui_kit::*;
-use horreo_core::{Entry, EntryKind, Sorting};
+use horreo_core::{Entry, EntryKind, Sorting, sort_entries};
 use horreo_fs::trash_bin::Trashed;
 use horreo_fs::watch::FolderWatcher;
 use horreo_fs::{list, places, trash_bin, watch};
@@ -121,7 +122,13 @@ impl AppView {
         }
         let id = self.tab().state.id;
         let path = folder.clone();
-        let read = cx.background_spawn(async move { list::read_folder(&path) });
+        let sorting = self.tab().state.sorting();
+        let read = cx.background_spawn(async move {
+            list::read_folder(&path).map(|mut entries| {
+                sort_entries(&mut entries, sorting);
+                entries
+            })
+        });
         cx.spawn(async move |this, cx| {
             let result = read.await;
             let _ = this.update(cx, |view, cx| {
@@ -129,10 +136,10 @@ impl AppView {
                     return;
                 };
                 match result {
-                    Ok(entries) => tab.state.set_folder(folder, entries),
+                    Ok(entries) => tab.state.set_folder(folder, entries, Some(sorting)),
                     Err(error) => {
                         log::debug!("a folder inside could not be listed: {error}");
-                        tab.state.set_folder(folder, Vec::new());
+                        tab.state.set_folder(folder, Vec::new(), None);
                     }
                 }
                 cx.notify();
@@ -153,9 +160,18 @@ impl AppView {
             Place::Server(address) => self.credentials(address),
             Place::Folder(_) | Place::Trash => None,
         };
-        let read = cx.background_spawn(async move { read_place(&place, credentials.as_ref()) });
+        let start = Instant::now();
+        let sorting = tab.sorting();
+        // Sorting is part of the work: a large folder must not stop the window.
+        let read = cx.background_spawn(async move {
+            read_place(&place, credentials.as_ref()).map(|mut listed| {
+                sort_entries(&mut listed.entries, sorting);
+                listed
+            })
+        });
         cx.spawn(async move |this, cx| {
             let result = read.await;
+            let read = start.elapsed();
             let _ = this.update(cx, |view, cx| {
                 let Some(tab) = view.tabs.iter_mut().find(|tab| tab.state.id == id) else {
                     return;
@@ -169,7 +185,14 @@ impl AppView {
                 let mut ask = None;
                 match result {
                     Ok(listed) => {
-                        tab.state.set_entries(listed.entries);
+                        let shown = Instant::now();
+                        tab.state.set_entries(listed.entries, Some(sorting));
+                        log::debug!(
+                            "listed {} items: {} ms in the background, {} ms in the window",
+                            tab.state.rows().len(),
+                            read.as_millis(),
+                            shown.elapsed().as_millis()
+                        );
                         if *tab.state.place() == Place::Trash {
                             view.trashed = listed.trashed;
                         }
@@ -433,8 +456,8 @@ impl AppView {
         }
         for entry in entries {
             match entry.kind {
-                EntryKind::Folder => self.open_tab(Place::Folder(entry.path), cx),
-                EntryKind::File => self.open_file(entry.path, window, cx),
+                EntryKind::Folder => self.open_tab(Place::Folder(entry.path.clone()), cx),
+                EntryKind::File => self.open_file(entry.path.clone(), window, cx),
             }
         }
     }
@@ -535,7 +558,7 @@ impl AppView {
 /// The items of a place.
 #[derive(Default)]
 struct Listed {
-    entries: Vec<Entry>,
+    entries: Vec<Arc<Entry>>,
     trashed: Vec<(PathBuf, Trashed)>,
 }
 
@@ -574,7 +597,7 @@ fn read_place(place: &Place, credentials: Option<&Credentials>) -> Result<Listed
                 denied: false,
             })?;
             Ok(Listed {
-                entries: items.iter().map(Trashed::entry).collect(),
+                entries: items.iter().map(|item| Arc::new(item.entry())).collect(),
                 trashed: items
                     .into_iter()
                     .map(|item| (item.stored(), item))
