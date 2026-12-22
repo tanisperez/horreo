@@ -426,7 +426,7 @@ mod tests {
             show_whats_new: false,
             favorites: vec!["/home/ana/dev".into()],
             servers: vec!["smb://nas/photos".into()],
-            server_names: [("smb://nas/photos".into(), "BLACKBOX".into())].into(),
+            server_names: [("smb://nas/photos".into(), "Home NAS".into())].into(),
         };
         write_settings(dir.path(), &settings);
         assert_eq!(read_settings(dir.path()), settings);
@@ -435,17 +435,17 @@ mod tests {
     #[test]
     fn a_server_shows_the_name_it_was_given() {
         let mut settings = Settings {
-            servers: vec!["smb://192.168.0.15".into()],
+            servers: vec!["smb://192.168.1.20".into()],
             ..Settings::default()
         };
-        let share = SmbAddress::parse("smb://ana@192.168.0.15/photos").unwrap();
-        assert_eq!(settings.server_name(&share), "192.168.0.15");
-        settings.name_server("smb://192.168.0.15", " BLACKBOX ");
-        assert_eq!(settings.server_name(&share), "BLACKBOX");
-        let other = SmbAddress::parse("smb://192.168.0.15:4450").unwrap();
-        assert_eq!(settings.server_name(&other), "192.168.0.15:4450");
-        settings.name_server("smb://192.168.0.15", "");
-        assert_eq!(settings.server_name(&share), "192.168.0.15");
+        let share = SmbAddress::parse("smb://ana@192.168.1.20/photos").unwrap();
+        assert_eq!(settings.server_name(&share), "192.168.1.20");
+        settings.name_server("smb://192.168.1.20", " Home NAS ");
+        assert_eq!(settings.server_name(&share), "Home NAS");
+        let other = SmbAddress::parse("smb://192.168.1.20:4450").unwrap();
+        assert_eq!(settings.server_name(&other), "192.168.1.20:4450");
+        settings.name_server("smb://192.168.1.20", "");
+        assert_eq!(settings.server_name(&share), "192.168.1.20");
     }
 
     #[test]
@@ -460,7 +460,7 @@ mod tests {
             servers: vec!["smb://nas".into()],
             ..Settings::default()
         };
-        settings.name_server("smb://nas", "BLACKBOX");
+        settings.name_server("smb://nas", "Home NAS");
         settings.remove_server("smb://nas");
         assert!(settings.servers.is_empty() && settings.server_names.is_empty());
     }
