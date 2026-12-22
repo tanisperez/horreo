@@ -20,7 +20,7 @@ const LIMIT: usize = 600;
 /// Pictures read at the same time.
 const WORKERS: usize = 4;
 /// A larger file shows its page: reading it takes too long, above all from the network.
-const MAX_BYTES: u64 = 64 * 1024 * 1024;
+pub(super) const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// A picture that would need more memory than this is not read.
 const MAX_MEMORY: u64 = 512 * 1024 * 1024;
 

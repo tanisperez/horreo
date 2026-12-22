@@ -40,6 +40,29 @@ pub const TRANSFERS_WIDTH: f32 = 400.0;
 pub const CONFLICT_WIDTH: f32 = 560.0;
 pub const CONFLICT_ICON: f32 = 52.0;
 
+/// The column view and the preview of its last column.
+pub const COLUMN_WIDTH: f32 = 212.0;
+pub const COLUMN_PADDING: f32 = 6.0;
+pub const COLUMN_ROW_HEIGHT: f32 = 26.0;
+pub const PREVIEW_WIDTH_MIN: f32 = 348.0;
+pub const PREVIEW_HEIGHT: f32 = 220.0;
+pub const PREVIEW_PADDING: f32 = 24.0;
+pub const PREVIEW_ICON: f32 = 128.0;
+pub const PREVIEW_LABEL_WIDTH: f32 = 88.0;
+
+/// The gallery.
+pub const GALLERY_INFO_WIDTH: f32 = 248.0;
+pub const GALLERY_STRIP_HEIGHT: f32 = 94.0;
+pub const GALLERY_STRIP_PADDING: f32 = 12.0;
+pub const GALLERY_CELL: f32 = 78.0;
+pub const GALLERY_CELL_GAP: f32 = 8.0;
+pub const GALLERY_ICON: f32 = 62.0;
+pub const GALLERY_PADDING: f32 = 32.0;
+
+pub const QUICK_LOOK_WIDTH: f32 = 820.0;
+pub const QUICK_LOOK_HEIGHT: f32 = 600.0;
+pub const PROPERTIES_WIDTH: f32 = 440.0;
+
 /// The list view.
 pub const LIST_ROW_HEIGHT: f32 = 30.0;
 pub const LIST_HEADER_HEIGHT: f32 = 32.0;

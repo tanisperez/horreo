@@ -2,6 +2,7 @@
 //! network folder is a path like any other, mounted by GVfs on Linux and by Windows itself.
 
 pub mod archive;
+pub mod details;
 pub mod edit;
 pub mod list;
 pub mod places;

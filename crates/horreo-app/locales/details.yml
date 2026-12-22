@@ -1,0 +1,92 @@
+# The preview, Quick look and the properties. Rules and glossary: docs/i18n.md
+_version: 2
+"fact.location":
+  en: "Location"
+  es: "Ubicación"
+  gl: "Localización"
+  it: "Posizione"
+"fact.size":
+  en: "Size"
+  es: "Tamaño"
+  gl: "Tamaño"
+  it: "Dimensione"
+"fact.counting":
+  en: "Counting..."
+  es: "Contando..."
+  gl: "Contando..."
+  it: "Conteggio..."
+"fact.bytes":
+  en: "%{count} bytes"
+  es: "%{count} bytes"
+  gl: "%{count} bytes"
+  it: "%{count} byte"
+"fact.files.one":
+  en: "%{count} file"
+  es: "%{count} archivo"
+  gl: "%{count} ficheiro"
+  it: "%{count} file"
+"fact.files.other":
+  en: "%{count} files"
+  es: "%{count} archivos"
+  gl: "%{count} ficheiros"
+  it: "%{count} file"
+"fact.created":
+  en: "Created"
+  es: "Creado"
+  gl: "Creado"
+  it: "Creato"
+"fact.modified":
+  en: "Modified"
+  es: "Modificado"
+  gl: "Modificado"
+  it: "Modificato"
+"fact.dimensions":
+  en: "Dimensions"
+  es: "Dimensiones"
+  gl: "Dimensións"
+  it: "Dimensioni"
+"fact.permissions":
+  en: "Permissions"
+  es: "Permisos"
+  gl: "Permisos"
+  it: "Permessi"
+"fact.read_write":
+  en: "Read and write"
+  es: "Lectura y escritura"
+  gl: "Lectura e escritura"
+  it: "Lettura e scrittura"
+"fact.read_only":
+  en: "Read only"
+  es: "Solo lectura"
+  gl: "Só lectura"
+  it: "Sola lettura"
+"key.space":
+  en: "Space"
+  es: "Espacio"
+  gl: "Espazo"
+  it: "Spazio"
+"key.enter":
+  en: "Enter"
+  es: "Intro"
+  gl: "Intro"
+  it: "Invio"
+"quick_look.close":
+  en: "close"
+  es: "cerrar"
+  gl: "pechar"
+  it: "chiudi"
+"quick_look.step":
+  en: "previous and next"
+  es: "anterior y siguiente"
+  gl: "anterior e seguinte"
+  it: "precedente e successivo"
+"quick_look.open":
+  en: "open"
+  es: "abrir"
+  gl: "abrir"
+  it: "apri"
+"common.close":
+  en: "Close"
+  es: "Cerrar"
+  gl: "Pechar"
+  it: "Chiudi"

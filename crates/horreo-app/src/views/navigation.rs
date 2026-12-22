@@ -58,17 +58,26 @@ impl AppView {
 
     pub(super) fn shown_folders(&self) -> Vec<PathBuf> {
         let tab = &self.tab().state;
-        tab.shown_folders(&[])
+        match tab.view {
+            ViewMode::Columns => tab.shown_folders(&self.column_folders()),
+            _ => tab.shown_folders(&[]),
+        }
     }
 
     pub(super) fn sync_watcher(&mut self) {
         let folders = self.shown_folders();
+        self.tab_mut().state.keep_folders(&folders);
         self.watcher.watch(folders);
     }
 
     /// Lists the place and the other folders of the tab again, showing what there was meanwhile.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.list_place(cx);
+        self.list_others(cx);
+    }
+
+    /// Lists the folders on screen besides the place: the expanded ones and the columns.
+    pub(super) fn list_others(&mut self, cx: &mut Context<Self>) {
         let place = self.tab().state.place().folder().map(Path::to_path_buf);
         for folder in self.shown_folders() {
             if Some(&folder) != place.as_ref() {
@@ -155,6 +164,9 @@ impl AppView {
                         tab.state.set_failed(message);
                     }
                 }
+                if std::mem::take(&mut view.select_first) {
+                    tab.state.move_cursor(0, false);
+                }
                 if selecting && !tab.state.is_selecting() {
                     view.scroll_to_cursor();
                 }
@@ -172,12 +184,8 @@ impl AppView {
 
     /// After the active tab or its place changed.
     pub(super) fn shown(&mut self, cx: &mut Context<Self>) {
-        if self.tab().state.listing == Listing::Loading {
-            self.list_place(cx);
-        } else {
-            self.refresh(cx);
-        }
         self.sync_watcher();
+        self.refresh(cx);
         if let Some(folder) = self.tab().state.place().folder().map(Path::to_path_buf)
             && self.recents.folders.first() != Some(&folder)
         {
@@ -451,6 +459,10 @@ impl AppView {
     pub(super) fn scroll_to_cursor(&self) {
         let tab = self.tab();
         if let Some(index) = tab.state.cursor() {
+            if tab.state.view == ViewMode::Gallery {
+                self.scroll_strip_to(index);
+                return;
+            }
             let row = match tab.state.view {
                 ViewMode::Icons => index / self.grid_columns.get().max(1),
                 _ => index,

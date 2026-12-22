@@ -44,10 +44,23 @@ impl AppView {
             Listing::Ready if tab.rows().is_empty() => self.render_empty(),
             Listing::Ready => match tab.view {
                 ViewMode::Icons => self.render_grid(window, cx).into_any_element(),
-                ViewMode::List | ViewMode::Columns | ViewMode::Gallery => {
-                    self.render_list(window, cx).into_any_element()
-                }
+                ViewMode::List => self.render_list(window, cx).into_any_element(),
+                ViewMode::Gallery => self.render_gallery(window, cx),
+                // Drawn below, around whatever the place has.
+                ViewMode::Columns => div().into_any_element(),
             },
+        };
+        let content = match self.tab().state.view {
+            ViewMode::Columns if self.tab().state.place().folder().is_some() => {
+                self.render_columns(content, window, cx)
+            }
+            ViewMode::Columns
+                if self.tab().state.listing == Listing::Ready
+                    && !self.tab().state.rows().is_empty() =>
+            {
+                self.render_list(window, cx).into_any_element()
+            }
+            _ => content,
         };
         let view = cx.entity();
         let files = div()
@@ -134,6 +147,12 @@ impl AppView {
             .on_action(
                 cx.listener(|this, _: &EmptyTrash, window, cx| {
                     this.confirm_purge(true, window, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &QuickLook, window, cx| this.quick_look(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &ShowProperties, window, cx| {
+                    this.show_properties(window, cx)
                 }),
             )
             .on_action(cx.listener(|this, _: &Undo, window, cx| this.undo_last(window, cx)))
@@ -287,6 +306,14 @@ impl AppView {
         if event.click_count() == 2 {
             self.open_entry(entry, window, cx);
         } else if !modifiers.secondary(cx) && !modifiers.shift {
+            // In the columns a folder opens with one click, beside the one it is in.
+            if self.tab().state.view == ViewMode::Columns
+                && entry.is_folder()
+                && self.tab().state.place().folder().is_some()
+            {
+                self.go(Place::Folder(entry.path.clone()), cx);
+                return;
+            }
             self.tab_mut().state.click(&entry.path, false, false);
             cx.notify();
         }
@@ -298,7 +325,21 @@ impl AppView {
         let delta = match self.tab().state.view {
             ViewMode::Icons => x + y * columns,
             ViewMode::Gallery => x + y,
-            ViewMode::List | ViewMode::Columns if x != 0 => {
+            ViewMode::Columns if x < 0 => {
+                self.go_up(cx);
+                return;
+            }
+            ViewMode::Columns if x > 0 => {
+                let entries = self.tab().state.selected_entries();
+                if let [entry] = entries.as_slice()
+                    && entry.is_folder()
+                {
+                    self.go(Place::Folder(entry.path.clone()), cx);
+                    self.select_first = true;
+                }
+                return;
+            }
+            ViewMode::List if x != 0 => {
                 self.expand_cursor(x > 0, cx);
                 return;
             }

@@ -42,6 +42,8 @@ pub struct Tab {
     entries: Vec<Entry>,
     /// The items of other folders on screen: the expanded ones and the columns.
     folders: HashMap<PathBuf, Vec<Entry>>,
+    /// What the columns show of [`Self::folders`]: without the hidden ones unless asked for.
+    visible_folders: HashMap<PathBuf, Rc<Vec<Entry>>>,
     expanded: HashSet<PathBuf>,
     rows: Rc<Vec<Row>>,
     pub selection: Selection,
@@ -61,6 +63,7 @@ impl Tab {
             generation: 0,
             entries: Vec::new(),
             folders: HashMap::new(),
+            visible_folders: HashMap::new(),
             expanded: HashSet::new(),
             rows: Rc::default(),
             selection: Selection::default(),
@@ -82,7 +85,13 @@ impl Tab {
 
     /// Goes to another place. Returns whether it changed, and then it must be listed.
     pub fn go(&mut self, place: Place) -> bool {
+        let left = self.place().folder().map(Path::to_path_buf);
         let moved = self.history.go(place);
+        // The folder left may be a column now: what it has is already known.
+        if let Some(left) = left.filter(|_| moved && self.listing == Listing::Ready) {
+            let entries = std::mem::take(&mut self.entries);
+            self.folders.insert(left, entries);
+        }
         if moved {
             self.entered();
         }
@@ -165,13 +174,16 @@ impl Tab {
         self.rebuild();
     }
 
-    /// The visible items of a folder of [`Tab::set_folder`], or of the place itself.
-    pub fn folder(&self, folder: &Path) -> Option<impl Iterator<Item = &Entry>> {
-        let entries = match self.place().folder() == Some(folder) {
-            true => (self.listing == Listing::Ready).then_some(&self.entries),
-            false => self.folders.get(folder),
-        }?;
-        Some(self.visible(entries))
+    /// The visible items of a folder of [`Tab::set_folder`]. Cheap to clone.
+    pub fn folder(&self, folder: &Path) -> Option<Rc<Vec<Entry>>> {
+        self.visible_folders.get(folder).cloned()
+    }
+
+    /// Forgets the folders that are no longer on screen.
+    pub fn keep_folders(&mut self, shown: &[PathBuf]) {
+        self.folders.retain(|folder, _| shown.contains(folder));
+        self.visible_folders
+            .retain(|folder, _| shown.contains(folder));
     }
 
     fn visible<'a>(&self, entries: &'a [Entry]) -> impl Iterator<Item = &'a Entry> + use<'a> {
@@ -244,6 +256,17 @@ impl Tab {
     }
 
     fn rebuild(&mut self) {
+        self.visible_folders = match self.view {
+            ViewMode::Columns => self
+                .folders
+                .iter()
+                .map(|(folder, entries)| {
+                    let visible = self.visible(entries).cloned().collect();
+                    (folder.clone(), Rc::new(visible))
+                })
+                .collect(),
+            _ => HashMap::new(),
+        };
         let mut rows = Vec::new();
         self.append(&self.entries, 0, &mut rows);
         self.rows = Rc::new(rows);
@@ -403,6 +426,17 @@ mod tests {
         tab.set_view(ViewMode::List);
         assert_eq!(tab.toggle_expanded(Path::new("/x/Docs")), None);
         assert_eq!(names(&tab), ["Docs", "a.txt", "b.txt"]);
+    }
+
+    #[test]
+    fn a_column_keeps_what_its_folder_had() {
+        let mut tab = tab(ViewMode::Columns);
+        tab.go(Place::Folder("/x/Docs".into()));
+        let column = tab.folder(Path::new("/x")).unwrap();
+        let names: Vec<&str> = column.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names, ["Docs", "a.txt", "b.txt"]);
+        tab.keep_folders(&["/x/Docs".into()]);
+        assert!(tab.folder(Path::new("/x")).is_none());
     }
 
     #[test]

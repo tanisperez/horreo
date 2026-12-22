@@ -25,6 +25,7 @@ use crate::theme::PaletteExt;
 use crate::theme::metrics::{SIDEBAR_WIDTH, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN};
 
 use super::operations::{Clip, Rename, UndoStep};
+use super::preview::Preview;
 use super::thumbnails::Thumbnails;
 
 /// A tab with where it is scrolled to.
@@ -51,8 +52,17 @@ pub struct AppView {
     pub(super) sidebar_scroll: ScrollHandle,
     pub(super) watcher: FolderWatcher,
     pub(super) thumbnails: Thumbnails,
+    /// The large picture or the text of the selected item.
+    pub(super) preview: Option<Preview>,
+    pub(super) preview_task: Option<Task<()>>,
+    pub(super) columns_scroll: ScrollHandle,
+    /// How many columns there were, and whether with the preview, when last drawn.
+    pub(super) columns_shape: Cell<(usize, bool)>,
+    pub(super) strip_scroll: ScrollHandle,
     /// The columns of the icon view when it was last drawn, for the arrow keys.
     pub(super) grid_columns: Cell<usize>,
+    /// The next listing selects its first item: the right arrow went into a folder.
+    pub(super) select_first: bool,
     /// What was typed to go to a file, and when: it starts again after a pause.
     pub(super) typed: (String, Option<Instant>),
     pub(super) icon_slider: Entity<telaio_ui::components::SliderState>,
@@ -109,7 +119,13 @@ impl AppView {
             sidebar_scroll: ScrollHandle::new(),
             watcher: Self::new_watcher(cx),
             thumbnails: Thumbnails::default(),
+            preview: None,
+            preview_task: None,
+            columns_scroll: ScrollHandle::new(),
+            columns_shape: Cell::default(),
+            strip_scroll: ScrollHandle::new(),
             grid_columns: Cell::new(1),
+            select_first: false,
             typed: (String::new(), None),
             icon_slider: Self::new_icon_slider(settings.icon_size, window, cx),
             updater: Self::new_updater(settings.check_updates, cx),
@@ -198,6 +214,7 @@ impl AppView {
         self.settings.view = view;
         self.save_settings(cx);
         self.scroll_to_cursor();
+        self.list_others(cx);
         self.sync_watcher();
         cx.notify();
     }
