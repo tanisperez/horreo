@@ -19,7 +19,9 @@ start there, and the live page is read before writing code. This page holds what
 | Side bar | 216, from 168 to 360 |
 | Status bar | 30 |
 | List row, list header | 30, 32 |
-| Column | 212 |
+| Column | 212, from 120 to 640 |
+| Columns of the list | at least 72, and 140 for the name |
+| Field of a name | 24, in rows of 26 and 30 |
 | Icons | 68 by default, from 40 to 160 |
 
 A cell of the icon view is the icon plus 56 wide and plus 58 tall, room for two lines of name.

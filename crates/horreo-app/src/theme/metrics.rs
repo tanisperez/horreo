@@ -42,6 +42,8 @@ pub const CONFLICT_ICON: f32 = 52.0;
 
 /// The column view and the preview of its last column.
 pub const COLUMN_WIDTH: f32 = 212.0;
+pub const COLUMN_WIDTH_MIN: f32 = 120.0;
+pub const COLUMN_WIDTH_MAX: f32 = 640.0;
 pub const COLUMN_PADDING: f32 = 6.0;
 pub const COLUMN_ROW_HEIGHT: f32 = 26.0;
 pub const PREVIEW_WIDTH_MIN: f32 = 348.0;
@@ -82,6 +84,14 @@ pub const LIST_CHEVRON: f32 = 12.0;
 pub const LIST_DATE_WIDTH: f32 = 168.0;
 pub const LIST_SIZE_WIDTH: f32 = 96.0;
 pub const LIST_KIND_WIDTH: f32 = 168.0;
+/// The narrowest the lines of the header make a column, and the name.
+pub const LIST_COLUMN_MIN: f32 = 72.0;
+pub const LIST_NAME_MIN: f32 = 140.0;
+/// Room above and below those lines.
+pub const LIST_LINE_INSET: f32 = 8.0;
+/// The field where a name is typed.
+pub const RENAME_HEIGHT: f32 = 24.0;
+pub const RENAME_PADDING: f32 = 6.0;
 /// Narrowest list that still shows the type column, and the date one.
 pub const LIST_KIND_MIN: f32 = 640.0;
 pub const LIST_DATE_MIN: f32 = 440.0;

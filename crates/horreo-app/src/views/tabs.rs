@@ -1,5 +1,7 @@
 //! The tabs, which only show from the second one on: with one folder the window is that folder.
 
+use std::path::Path;
+
 use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -33,44 +35,42 @@ impl AppView {
             let id = tab.state.id;
             let tooltip = match place.folder() {
                 Some(path) => path.display().to_string(),
-                None => place.name(),
+                None => self.place_name(place),
             };
             let (select, close, menu) = (weak.clone(), weak.clone(), weak.clone());
             let target = TabMenuTarget::new(index, &clean);
-            tabs = tabs.item(
-                DocumentTab::new(place.name())
-                    .icon(self.place_icon(place))
-                    .icon_color(palette.fg_muted)
-                    .selected(index == self.active)
-                    .tooltip(tooltip)
-                    .on_click(move |window, cx| {
-                        let _ = select.update(cx, |view, cx| {
-                            if let Some(index) = view.tab_index(id) {
-                                view.activate_tab(index, window, cx);
-                            }
+            let folder = place.folder().map(Path::to_path_buf);
+            let item = DocumentTab::new(self.place_name(place))
+                .icon(self.place_icon(place))
+                .icon_color(palette.fg_muted)
+                .selected(index == self.active)
+                .tooltip(tooltip)
+                .on_click(move |window, cx| {
+                    let _ = select.update(cx, |view, cx| {
+                        if let Some(index) = view.tab_index(id) {
+                            view.activate_tab(index, window, cx);
+                        }
+                    });
+                })
+                .on_close(move |window, cx| {
+                    let _ = close.update(cx, |view, cx| {
+                        if let Some(index) = view.tab_index(id) {
+                            view.close_tab(index, window, cx);
+                        }
+                    });
+                })
+                .context_menu(move |popup: PopupMenu, _, _| {
+                    let menu = menu.clone();
+                    tab_close_items(popup, &target, Some(&CloseTab), move |scope, window, cx| {
+                        let _ = menu.update(cx, |view, cx| {
+                            view.close_scope(id, scope, window, cx);
                         });
                     })
-                    .on_close(move |window, cx| {
-                        let _ = close.update(cx, |view, cx| {
-                            if let Some(index) = view.tab_index(id) {
-                                view.close_tab(index, window, cx);
-                            }
-                        });
-                    })
-                    .context_menu(move |popup: PopupMenu, _, _| {
-                        let menu = menu.clone();
-                        tab_close_items(
-                            popup,
-                            &target,
-                            Some(&CloseTab),
-                            move |scope, window, cx| {
-                                let _ = menu.update(cx, |view, cx| {
-                                    view.close_scope(id, scope, window, cx);
-                                });
-                            },
-                        )
-                    }),
-            );
+                });
+            tabs = tabs.item(match folder {
+                Some(folder) => self.tab_drop_target(item, folder, cx),
+                None => item,
+            });
         }
         tabs.suffix(
             IconButton::new("new-tab", IconName::Plus)

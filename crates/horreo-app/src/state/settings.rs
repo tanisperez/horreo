@@ -1,11 +1,12 @@
 //! The settings, persisted to `<OS config dir>/horreo/settings.toml` and applied live: every
 //! change made in the Settings view writes the file at once.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
-use horreo_core::{SortKey, SortOrder, Sorting};
+use horreo_core::{SmbAddress, SortKey, SortOrder, Sorting};
 use rust_i18n::t;
 use serde::Serialize;
 use telaio_ui::ColorTheme;
@@ -205,6 +206,8 @@ pub struct Settings {
     pub favorites: Vec<PathBuf>,
     /// The addresses of the servers of the side bar, without passwords.
     pub servers: Vec<String>,
+    /// The names the user gave to some of them, by address.
+    pub server_names: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -229,7 +232,40 @@ impl Default for Settings {
             show_whats_new: true,
             favorites: Vec::new(),
             servers: Vec::new(),
+            server_names: BTreeMap::new(),
         }
+    }
+}
+
+impl Settings {
+    /// The name of a server: the one the user gave it, or its address.
+    pub fn server_name(&self, address: &SmbAddress) -> String {
+        self.server_names
+            .iter()
+            .find(|(server, _)| {
+                SmbAddress::parse(server).is_ok_and(|named| {
+                    named.host.eq_ignore_ascii_case(&address.host) && named.port == address.port
+                })
+            })
+            .map_or_else(|| address.server(), |(_, name)| name.clone())
+    }
+
+    /// Gives a server of the side bar a name, only in Hórreo. An empty one, or its address, takes
+    /// the name out.
+    pub fn name_server(&mut self, server: &str, name: &str) {
+        let name = name.trim();
+        let address = SmbAddress::parse(server).map(|address| address.server());
+        match name.is_empty() || address.is_ok_and(|address| address == name) {
+            true => self.server_names.remove(server),
+            false => self
+                .server_names
+                .insert(server.to_string(), name.to_string()),
+        };
+    }
+
+    pub fn remove_server(&mut self, server: &str) {
+        self.servers.retain(|kept| kept != server);
+        self.server_names.remove(server);
     }
 }
 
@@ -342,6 +378,13 @@ fn parse_settings(content: &str) -> Settings {
         texts("favorites").map(|list| list.into_iter().map(PathBuf::from).collect()),
     );
     set(&mut settings.servers, texts("servers"));
+    if let Some(names) = table.get("server_names").and_then(toml::Value::as_table) {
+        for (server, name) in names {
+            if let Some(name) = name.as_str() {
+                settings.name_server(server, name);
+            }
+        }
+    }
     settings
 }
 
@@ -378,9 +421,37 @@ mod tests {
             show_whats_new: false,
             favorites: vec!["/home/ana/dev".into()],
             servers: vec!["smb://nas/photos".into()],
+            server_names: [("smb://nas/photos".into(), "BLACKBOX".into())].into(),
         };
         write_settings(dir.path(), &settings);
         assert_eq!(read_settings(dir.path()), settings);
+    }
+
+    #[test]
+    fn a_server_shows_the_name_it_was_given() {
+        let mut settings = Settings {
+            servers: vec!["smb://192.168.0.15".into()],
+            ..Settings::default()
+        };
+        let share = SmbAddress::parse("smb://ana@192.168.0.15/photos").unwrap();
+        assert_eq!(settings.server_name(&share), "192.168.0.15");
+        settings.name_server("smb://192.168.0.15", " BLACKBOX ");
+        assert_eq!(settings.server_name(&share), "BLACKBOX");
+        let other = SmbAddress::parse("smb://192.168.0.15:4450").unwrap();
+        assert_eq!(settings.server_name(&other), "192.168.0.15:4450");
+        settings.name_server("smb://192.168.0.15", "");
+        assert_eq!(settings.server_name(&share), "192.168.0.15");
+    }
+
+    #[test]
+    fn a_server_that_goes_takes_its_name() {
+        let mut settings = Settings {
+            servers: vec!["smb://nas".into()],
+            ..Settings::default()
+        };
+        settings.name_server("smb://nas", "BLACKBOX");
+        settings.remove_server("smb://nas");
+        assert!(settings.servers.is_empty() && settings.server_names.is_empty());
     }
 
     #[test]

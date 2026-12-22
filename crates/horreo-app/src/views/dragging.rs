@@ -7,6 +7,7 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use horreo_core::Entry;
+use telaio_ui::components::DocumentTab;
 
 use crate::state::locale::plural;
 use crate::theme::PaletteExt;
@@ -20,6 +21,13 @@ pub struct DraggedItems {
     /// The one under the pointer.
     path: PathBuf,
     name: SharedString,
+}
+
+impl DraggedItems {
+    /// Dropping it on this very folder, or on the one it is already in, would do nothing.
+    fn can_go_to(&self, folder: &Path) -> bool {
+        self.path != folder && self.path.parent() != Some(folder)
+    }
 }
 
 /// The label under the pointer.
@@ -89,6 +97,34 @@ impl AppView {
             })
     }
 
+    /// Takes what is dropped on a tab into its folder.
+    pub(super) fn tab_drop_target(
+        &self,
+        tab: DocumentTab,
+        folder: PathBuf,
+        cx: &mut Context<Self>,
+    ) -> DocumentTab {
+        let (inside, outside) = (cx.weak_entity(), cx.weak_entity());
+        let (target, other) = (folder.clone(), folder.clone());
+        tab.on_drop_of(
+            move |dragged: &DraggedItems, _| dragged.can_go_to(&folder),
+            move |_: &DraggedItems, window, cx| {
+                let _ = inside.update(cx, |view, cx| {
+                    let paths = std::mem::take(&mut view.dragging);
+                    view.drop_into(paths, target.clone(), window, cx);
+                });
+            },
+        )
+        .on_drop_of(
+            |_: &ExternalPaths, _| true,
+            move |paths: &ExternalPaths, window, cx| {
+                let _ = outside.update(cx, |view, cx| {
+                    view.drop_into(paths.paths().to_vec(), other.clone(), window, cx);
+                });
+            },
+        )
+    }
+
     /// Takes what is dropped on an element into `folder`, lighting it meanwhile.
     pub(super) fn drop_target(
         &self,
@@ -101,10 +137,9 @@ impl AppView {
         let target = folder.to_path_buf();
         element
             .drag_over::<DraggedItems>(move |style, dragged, _, _| {
-                // Dropping it here would do nothing: it is this folder, or already in it.
-                match dragged.path == target || dragged.path.parent() == Some(&target) {
-                    true => style,
-                    false => style.bg(accent),
+                match dragged.can_go_to(&target) {
+                    true => style.bg(accent),
+                    false => style,
                 }
             })
             .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(accent))

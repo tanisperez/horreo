@@ -156,6 +156,7 @@ fn render(question: &Entity<Question>, cx: &mut App) -> AnyElement {
                 })
                 .child(
                     PrimaryButton::new("conflict-keep", t!("conflict.keep_both"))
+                        .autofocus()
                         .on_click(button(Choice::KeepBoth)),
                 ),
         )

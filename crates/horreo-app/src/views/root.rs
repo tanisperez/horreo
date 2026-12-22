@@ -19,6 +19,7 @@ use telaio_app::window::WindowCorners as _;
 use telaio_ui::components::{Splitter, SplitterDrag, WorkspaceSwitcherState};
 
 use crate::actions::*;
+use crate::state::columns::ListWidths;
 use crate::state::launch::Target;
 use crate::state::place::Place;
 use crate::state::recents::{self, Recents};
@@ -33,6 +34,7 @@ use super::find::Find;
 use super::operations::{Clip, Rename, UndoStep};
 use super::preview::Preview;
 use super::settings::SettingsPage;
+use super::sidebar::ServerRename;
 use super::thumbnails::Thumbnails;
 
 /// A tab with where it is scrolled to.
@@ -61,6 +63,12 @@ pub struct AppView {
     pub(super) credentials: HashMap<String, Credentials>,
     pub(super) sidebar_width: f32,
     pub(super) resizing_sidebar: bool,
+    pub(super) list_widths: ListWidths,
+    /// The line of the header of the list being dragged.
+    pub(super) resizing_list: Option<usize>,
+    /// The columns of the column view whose width was changed, by folder.
+    pub(super) column_widths: HashMap<PathBuf, f32>,
+    pub(super) resizing_column: Option<PathBuf>,
     pub(super) sidebar_scroll: ScrollHandle,
     pub(super) watcher: FolderWatcher,
     pub(super) thumbnails: Thumbnails,
@@ -83,6 +91,7 @@ pub struct AppView {
     pub(super) undo: Vec<UndoStep>,
     pub(super) clip: Option<Clip>,
     pub(super) rename: Option<Rename>,
+    pub(super) server_rename: Option<ServerRename>,
     /// A new folder, whose name is typed as soon as it shows.
     pub(super) rename_when_listed: Option<PathBuf>,
     /// The rectangle that selects.
@@ -136,6 +145,10 @@ impl AppView {
             credentials: HashMap::new(),
             sidebar_width: SIDEBAR_WIDTH,
             resizing_sidebar: false,
+            list_widths: ListWidths::default(),
+            resizing_list: None,
+            column_widths: HashMap::new(),
+            resizing_column: None,
             sidebar_scroll: ScrollHandle::new(),
             watcher: Self::new_watcher(cx),
             thumbnails: Thumbnails::default(),
@@ -153,6 +166,7 @@ impl AppView {
             undo: Vec::new(),
             clip: None,
             rename: None,
+            server_rename: None,
             rename_when_listed: None,
             band: None,
             dragging: Vec::new(),
@@ -203,6 +217,22 @@ impl AppView {
         self.sidebar_width = width.clamp(SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX);
     }
 
+    pub fn list_widths(&self) -> ListWidths {
+        self.list_widths
+    }
+
+    pub fn set_list_widths(&mut self, widths: ListWidths) {
+        self.list_widths = widths;
+    }
+
+    /// The name of a place in the tabs, the title and the status bar.
+    pub(super) fn place_name(&self, place: &Place) -> String {
+        match place {
+            Place::Server(address) => self.settings.server_name(address),
+            _ => place.name(),
+        }
+    }
+
     /// Runs `run` with the window, for what comes back without it.
     pub(super) fn in_window(
         &self,
@@ -230,7 +260,7 @@ impl AppView {
 
     /// Names the window after the place, for the task bar and the window switcher.
     fn update_title(&mut self, window: &mut Window) {
-        let title = self.tab().state.place().name();
+        let title = self.place_name(self.tab().state.place());
         if title != self.title {
             window.set_window_title(&title);
             self.title = title;

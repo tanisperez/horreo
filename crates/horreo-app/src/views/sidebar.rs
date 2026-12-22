@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::*;
@@ -18,8 +19,9 @@ use crate::actions::ConnectToServer;
 use crate::state::format;
 use crate::state::place::{Place, share_name};
 use crate::theme::PaletteExt;
-use crate::theme::metrics::{RADIUS_SM, SIDEBAR_ICON, SIDEBAR_ROW_HEIGHT};
+use crate::theme::metrics::{RADIUS_SM, RENAME_PADDING, SIDEBAR_ICON, SIDEBAR_ROW_HEIGHT};
 
+use super::content::name_field;
 use super::item_icon::user_folder_icon;
 use super::root::AppView;
 
@@ -157,6 +159,14 @@ impl AppView {
                     .connected
                     .iter()
                     .any(|share| share.host.eq_ignore_ascii_case(&address.host));
+                if self
+                    .server_rename
+                    .as_ref()
+                    .is_some_and(|r| r.server == *server)
+                {
+                    rows.push(self.render_server_field(cx));
+                    continue;
+                }
                 let host = address.host.clone();
                 let trailing = connected.then(|| {
                     h_flex()
@@ -174,7 +184,7 @@ impl AppView {
                 rows.push(self.side_row(
                     format!("server-{server}"),
                     IconName::Server,
-                    address.server(),
+                    self.settings.server_name(&address),
                     current,
                     trailing,
                     Place::Server(address),
@@ -270,6 +280,95 @@ impl AppView {
     }
 }
 
+/// The name of a server being typed in the side bar.
+pub struct ServerRename {
+    server: String,
+    input: Entity<InputState>,
+    _subscription: Subscription,
+}
+
+impl AppView {
+    fn start_server_rename(&mut self, server: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok(address) = SmbAddress::parse(&server) else {
+            return;
+        };
+        let name = self.settings.server_name(&address);
+        let input = cx.new(|cx| {
+            let mut input = InputState::new(window, cx).placeholder(address.server());
+            let end = name.len();
+            input.set_value(name, window, cx);
+            input.set_selected_range(0..end, cx);
+            input
+        });
+        let subscription =
+            cx.subscribe_in(&input, window, |view, _, event, window, cx| match event {
+                InputEvent::PressEnter { .. } => view.finish_server_rename(true, window, cx),
+                InputEvent::Blur if window.is_window_active() => {
+                    view.finish_server_rename(true, window, cx)
+                }
+                _ => {}
+            });
+        // After the menu that started it has closed and given the focus back.
+        let focus = input.clone();
+        window.defer(cx, move |window, cx| {
+            focus.update(cx, |input, cx| input.focus(window, cx));
+        });
+        self.server_rename = Some(ServerRename {
+            server,
+            input,
+            _subscription: subscription,
+        });
+        cx.notify();
+    }
+
+    fn finish_server_rename(&mut self, keep: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(rename) = self.server_rename.take() else {
+            return;
+        };
+        if keep {
+            let name = rename.input.read(cx).value();
+            self.settings.name_server(&rename.server, &name);
+            self.save_settings(cx);
+        }
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
+    fn render_server_field(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(rename) = &self.server_rename else {
+            return Empty.into_any_element();
+        };
+        h_flex()
+            .id("server-rename")
+            .flex_none()
+            .w_full()
+            .h(px(SIDEBAR_ROW_HEIGHT))
+            .px(px(8.0))
+            // The text of the field stays where the name was.
+            .gap(px(8.0 - RENAME_PADDING))
+            .items_center()
+            .capture_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    view.finish_server_rename(false, window, cx);
+                }
+            }))
+            .child(
+                Icon::new(IconName::Server)
+                    .flex_none()
+                    .with_size(px(SIDEBAR_ICON))
+                    .text_color(cx.palette().fg_muted),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(name_field(&rename.input, cx)),
+            )
+            .into_any_element()
+    }
+}
+
 /// The menu of a row: open it apart, and take it out of the side bar when the user put it there.
 fn side_menu(view: &WeakEntity<AppView>, place: &Place, menu: PopupMenu, cx: &App) -> PopupMenu {
     let Some(app) = view.upgrade() else {
@@ -302,7 +401,17 @@ fn side_menu(view: &WeakEntity<AppView>, place: &Place, menu: PopupMenu, cx: &Ap
                 .connected
                 .iter()
                 .any(|share| share.host.eq_ignore_ascii_case(&host));
+            let (rename, named) = (view.clone(), address.url());
             menu.separator()
+                .item(
+                    PopupMenuItem::new(t!("action.rename"))
+                        .icon(Icon::new(IconName::Pencil))
+                        .on_click(move |_, window, cx| {
+                            let _ = rename.update(cx, |view, cx| {
+                                view.start_server_rename(named.clone(), window, cx)
+                            });
+                        }),
+                )
                 .item(
                     PopupMenuItem::new(t!("network.disconnect"))
                         .icon(Icon::new(IconName::Eject))
@@ -317,7 +426,7 @@ fn side_menu(view: &WeakEntity<AppView>, place: &Place, menu: PopupMenu, cx: &Ap
                         .icon(Icon::new(IconName::X))
                         .on_click(move |_, _, cx| {
                             let _ = remove.update(cx, |view, cx| {
-                                view.settings.servers.retain(|server| *server != gone);
+                                view.settings.remove_server(&gone);
                                 view.save_settings(cx);
                                 cx.notify();
                             });

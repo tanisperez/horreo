@@ -1,6 +1,7 @@
 //! The list view: a sortable header and one row per item, with folders that open in place.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::*;
@@ -10,27 +11,29 @@ use horreo_core::{SortKey, SortOrder};
 use rust_i18n::t;
 use telaio_ui::Palette;
 use telaio_ui::components::scrollbar::list_overlay;
+use telaio_ui::components::{Splitter, SplitterDrag};
 
+use crate::state::columns::{ListColumn, ListWidths};
 use crate::state::format;
 use crate::state::settings::ViewMode;
 use crate::state::tab::Row;
 use crate::theme::PaletteExt;
 use crate::theme::metrics::{
-    LIST_CELL_PADDING, LIST_CHEVRON, LIST_DATE_MIN, LIST_DATE_WIDTH, LIST_FOLDER_WIDTH,
-    LIST_HEADER_HEIGHT, LIST_ICON, LIST_INDENT, LIST_KIND_MIN, LIST_KIND_WIDTH, LIST_PADDING,
-    LIST_ROW_HEIGHT, LIST_SIZE_WIDTH, RADIUS_SM, SCROLLBAR_GUTTER, TABLE_SORT_ICON_SIZE,
+    LIST_CELL_PADDING, LIST_CHEVRON, LIST_DATE_MIN, LIST_HEADER_HEIGHT, LIST_ICON, LIST_INDENT,
+    LIST_KIND_MIN, LIST_LINE_INSET, LIST_PADDING, LIST_ROW_HEIGHT, RADIUS_SM, SCROLLBAR_GUTTER,
+    TABLE_SORT_ICON_SIZE,
 };
 
 use super::item_icon::item_icon;
 use super::root::AppView;
 
-/// Which columns fit.
-#[derive(Clone, Copy)]
+/// The columns after the name that fit, and how wide they are.
+#[derive(Clone)]
 struct Columns {
-    /// The folder of a match, while searching.
-    folder: bool,
-    date: bool,
-    kind: bool,
+    shown: Rc<[ListColumn]>,
+    widths: ListWidths,
+    /// The room of the rows, with the name.
+    room: f32,
 }
 
 impl AppView {
@@ -41,11 +44,23 @@ impl AppView {
     ) -> impl IntoElement {
         let palette = cx.palette();
         let width = self.content_width(window);
+        let finding = self.tab().find.is_some();
+        let shown: Rc<[ListColumn]> = [
+            (ListColumn::Folder, finding),
+            (ListColumn::Date, width >= LIST_DATE_MIN),
+            (ListColumn::Size, true),
+            (ListColumn::Kind, width >= LIST_KIND_MIN && !finding),
+        ]
+        .into_iter()
+        .filter_map(|(column, fits)| fits.then_some(column))
+        .collect();
+        let room = width - LIST_PADDING - SCROLLBAR_GUTTER;
         let columns = Columns {
-            folder: self.tab().find.is_some(),
-            date: width >= LIST_DATE_MIN,
-            kind: width >= LIST_KIND_MIN && self.tab().find.is_none(),
+            widths: self.list_widths.fitted(&shown, room),
+            shown,
+            room,
         };
+        let header = self.render_header(&columns, &palette, cx);
         let count = self.tab().state.rows().len();
         let scroll = self.tab().scroll.clone();
         let list = uniform_list(
@@ -56,7 +71,7 @@ impl AppView {
                 rows.get(range)
                     .unwrap_or_default()
                     .iter()
-                    .map(|row| view.render_row(row, columns, cx))
+                    .map(|row| view.render_row(row, &columns, cx))
                     .collect::<Vec<_>>()
             }),
         )
@@ -64,26 +79,24 @@ impl AppView {
         .size_full()
         .pl(px(LIST_PADDING))
         .pr(px(SCROLLBAR_GUTTER));
-        v_flex()
-            .size_full()
-            .child(self.render_header(columns, &palette, cx))
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .child(list)
-                    .child(list_overlay(&scroll, "list-scrollbar", &palette)),
-            )
+        v_flex().size_full().child(header).child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(list)
+                .child(list_overlay(&scroll, "list-scrollbar", &palette)),
+        )
     }
 
     fn render_header(
         &self,
-        columns: Columns,
+        columns: &Columns,
         palette: &Palette,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> AnyElement {
         let mut header = h_flex()
+            .relative()
             .flex_none()
             .h(px(LIST_HEADER_HEIGHT))
             .pl(px(LIST_PADDING))
@@ -96,35 +109,77 @@ impl AppView {
                     .flex_1()
                     .min_w_0(),
             );
-        if columns.folder {
-            header = header.child(
-                div()
+        for column in columns.shown.iter() {
+            let width = px(columns.widths.get(*column));
+            header = header.child(match column {
+                ListColumn::Folder => div()
                     .flex_none()
-                    .w(px(LIST_FOLDER_WIDTH))
+                    .w(width)
                     .px(px(LIST_CELL_PADDING))
+                    .truncate()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(palette.fg_muted)
-                    .child(t!("find.folder")),
-            );
-        }
-        if columns.date {
-            header = header.child(
-                self.header_cell(SortKey::Modified, palette, cx)
-                    .w(px(LIST_DATE_WIDTH)),
-            );
-        }
-        header = header.child(
-            self.header_cell(SortKey::Size, palette, cx)
-                .justify_end()
-                .w(px(LIST_SIZE_WIDTH)),
-        );
-        if columns.kind {
-            header = header.child(
-                self.header_cell(SortKey::Kind, palette, cx)
-                    .w(px(LIST_KIND_WIDTH)),
-            );
+                    .child(t!("find.folder"))
+                    .into_any_element(),
+                ListColumn::Date => self
+                    .header_cell(SortKey::Modified, palette, cx)
+                    .w(width)
+                    .into_any_element(),
+                ListColumn::Size => self
+                    .header_cell(SortKey::Size, palette, cx)
+                    .justify_end()
+                    .w(width)
+                    .into_any_element(),
+                ListColumn::Kind => self
+                    .header_cell(SortKey::Kind, palette, cx)
+                    .w(width)
+                    .into_any_element(),
+            });
         }
         header
+            .child(self.render_header_lines(columns, cx))
+            .into_any_element()
+    }
+
+    /// The lines between the columns, which can be dragged.
+    fn render_header_lines(&self, columns: &Columns, cx: &mut Context<Self>) -> AnyElement {
+        let lines = columns.widths.lines(&columns.shown, columns.room);
+        div()
+            .absolute()
+            .left(px(LIST_PADDING))
+            .w(px(columns.room))
+            .top(px(LIST_LINE_INSET))
+            .bottom(px(LIST_LINE_INSET))
+            .children(lines.into_iter().enumerate().map(|(index, line)| {
+                let (press, drag) = (columns.shown.clone(), columns.clone());
+                div().absolute().inset_0().child(
+                    Splitter::new(("list-line", index), Axis::Horizontal)
+                        .line()
+                        .at(px(line))
+                        .dragging(self.resizing_list == Some(index))
+                        .on_press(cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+                            match event.click_count {
+                                2 => view.list_widths.reset(&press, index),
+                                _ => view.resizing_list = Some(index),
+                            }
+                            cx.notify();
+                        }))
+                        .on_drag(cx.listener(move |view, drag_to: &SplitterDrag, _, cx| {
+                            view.list_widths = drag.widths.dragged(
+                                &drag.shown,
+                                index,
+                                f32::from(drag_to.offset),
+                                drag.room,
+                            );
+                            cx.notify();
+                        }))
+                        .on_release(cx.listener(|view, _, _, cx| {
+                            view.resizing_list = None;
+                            cx.notify();
+                        })),
+                )
+            }))
+            .into_any_element()
     }
 
     fn header_cell(
@@ -161,7 +216,7 @@ impl AppView {
             }))
     }
 
-    fn render_row(&mut self, row: &Row, columns: Columns, cx: &mut Context<Self>) -> AnyElement {
+    fn render_row(&mut self, row: &Row, columns: &Columns, cx: &mut Context<Self>) -> AnyElement {
         let entry = &row.entry;
         let palette = cx.palette();
         let mono = cx.theme().mono_font_family.clone();
@@ -226,21 +281,18 @@ impl AppView {
                     )
                     .child(div().flex_1().min_w_0().child(name)),
             )
-            .when(columns.folder, |line| {
-                line.child(cell(LIST_FOLDER_WIDTH).child(self.found_folder(entry)))
-            })
-            .when(columns.date, |line| {
-                line.child(cell(LIST_DATE_WIDTH).child(format::date(entry.modified)))
-            })
-            .child(
-                cell(LIST_SIZE_WIDTH)
-                    .text_right()
-                    .font_family(mono)
-                    .child(format::entry_size(entry)),
-            )
-            .when(columns.kind, |line| {
-                line.child(cell(LIST_KIND_WIDTH).child(format::kind(entry)))
-            });
+            .children(columns.shown.iter().map(|column| {
+                let cell = cell(columns.widths.get(*column));
+                match column {
+                    ListColumn::Folder => cell.child(self.found_folder(entry)),
+                    ListColumn::Date => cell.child(format::date(entry.modified)),
+                    ListColumn::Size => cell
+                        .text_right()
+                        .font_family(mono.clone())
+                        .child(format::entry_size(entry)),
+                    ListColumn::Kind => cell.child(format::kind(entry)),
+                }
+            }));
         self.interactive(item, entry, cx).into_any_element()
     }
 

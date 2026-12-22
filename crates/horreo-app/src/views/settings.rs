@@ -163,6 +163,7 @@ impl AppView {
             *settings = Settings {
                 favorites: std::mem::take(&mut settings.favorites),
                 servers: std::mem::take(&mut settings.servers),
+                server_names: std::mem::take(&mut settings.server_names),
                 log_level: settings.log_level,
                 icon_size: settings.icon_size,
                 show_sidebar: settings.show_sidebar,
@@ -462,8 +463,11 @@ impl AppView {
             servers = servers.child(muted(t!("settings.no_servers"), cx));
         }
         for (index, server) in self.settings.servers.iter().enumerate() {
-            let name =
-                SmbAddress::parse(server).map_or_else(|_| server.clone(), |found| found.server());
+            let name = SmbAddress::parse(server).map_or_else(
+                |_| server.clone(),
+                |found| self.settings.server_name(&found),
+            );
+            let gone = server.clone();
             servers = servers.child(
                 LabeledRow::new(
                     name,
@@ -471,7 +475,7 @@ impl AppView {
                         .tooltip(t!("network.remove"))
                         .on_click(cx.listener(move |view, _, window, cx| {
                             view.change(window, cx, |settings| {
-                                settings.servers.remove(index);
+                                settings.remove_server(&gone);
                             })
                         })),
                 )

@@ -183,7 +183,7 @@ impl AppView {
                     .gap(px(5.0))
                     .text_color(palette.fg)
                     .child(Icon::new(self.place_icon(place)).with_size(px(13.0)))
-                    .child(place.name()),
+                    .child(self.place_name(place)),
             );
         }
         let last = parts.len() - 1;

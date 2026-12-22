@@ -194,11 +194,15 @@ fn remember_window_size(
         height: opened.height.into(),
         maximized: false,
         sidebar_width: None,
+        list: None,
     })));
     let resized = last.clone();
     view.update(cx, |view, cx| {
         if let Some(width) = saved.and_then(|saved| saved.sidebar_width) {
             view.set_sidebar_width(width);
+        }
+        if let Some(widths) = saved.and_then(|saved| saved.list) {
+            view.set_list_widths(widths);
         }
         cx.observe_window_bounds(window, move |_, window, _| {
             let size = reopening_size(wayland, window);
@@ -221,7 +225,9 @@ fn remember_window_size(
     cx.on_window_closed(move |cx, _| {
         let mut state = last.get();
         if let Some(view) = closing.upgrade() {
-            state.sidebar_width = Some(view.read(cx).sidebar_width().round());
+            let view = view.read(cx);
+            state.sidebar_width = Some(view.sidebar_width().round());
+            state.list = Some(view.list_widths());
         }
         state::window::save(&state)
     })

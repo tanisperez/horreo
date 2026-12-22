@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::Input;
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
@@ -20,6 +20,7 @@ use crate::state::settings::ViewMode;
 use crate::state::tab::Listing;
 use crate::theme::PaletteExt;
 use crate::theme::folder::folder_colors;
+use crate::theme::metrics::{RADIUS_SM, RENAME_HEIGHT, RENAME_PADDING};
 
 use super::item_icon::{IconStyle, user_folder_icon};
 use super::root::AppView;
@@ -309,7 +310,7 @@ impl AppView {
                     view.cancel_rename(window, cx);
                 }
             }))
-            .child(Input::new(&rename.input).xsmall().w_full())
+            .child(name_field(&rename.input, cx))
             .into_any_element()
     }
 
@@ -432,4 +433,15 @@ impl AppView {
         }
         cx.stop_propagation();
     }
+}
+
+/// The field where a name is typed, with the text of the names around it.
+pub(super) fn name_field(input: &Entity<InputState>, cx: &App) -> Input {
+    Input::new(input)
+        .w_full()
+        .h(px(RENAME_HEIGHT))
+        .py_0()
+        .px(px(RENAME_PADDING))
+        .rounded(px(RADIUS_SM))
+        .text_size(cx.theme().font_size)
 }

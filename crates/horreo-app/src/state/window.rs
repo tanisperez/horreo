@@ -1,5 +1,5 @@
 //! The size of the window, remembered in `<config dir>/horreo/window.toml` with the width of the
-//! side bar. The position is left to the window manager (Wayland does not allow choosing it).
+//! side bar and of the columns of the list. The position is left to the window manager (Wayland does not allow choosing it).
 //! Errors are only logged.
 
 use std::fs;
@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use super::columns::ListWidths;
 use super::config::config_dir;
 
 const WINDOW_FILE: &str = "window.toml";
@@ -20,6 +21,8 @@ pub struct WindowState {
     pub maximized: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sidebar_width: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<ListWidths>,
 }
 
 /// Whether a window can have this size. A minimized one on Windows reports a negative size.
@@ -83,6 +86,7 @@ mod tests {
             height,
             maximized: false,
             sidebar_width: Some(230.0),
+            list: Some(ListWidths::default()),
         }
     }
 

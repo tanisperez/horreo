@@ -8,17 +8,25 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use horreo_core::Entry;
+use telaio_ui::components::{Splitter, SplitterDrag};
 
 use crate::state::place::Place;
 use crate::state::tab::Listing;
 use crate::theme::PaletteExt;
 use crate::theme::metrics::{
-    COLUMN_PADDING, COLUMN_ROW_HEIGHT, COLUMN_WIDTH, LIST_CHEVRON, LIST_ICON, PREVIEW_HEIGHT,
-    PREVIEW_PADDING, PREVIEW_WIDTH_MIN, RADIUS_SM,
+    COLUMN_PADDING, COLUMN_ROW_HEIGHT, COLUMN_WIDTH, COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN,
+    LIST_CHEVRON, LIST_ICON, PREVIEW_HEIGHT, PREVIEW_PADDING, PREVIEW_WIDTH_MIN, RADIUS_SM,
 };
 
 use super::item_icon::item_icon;
 use super::root::AppView;
+
+/// The room around the name in a row.
+const ROW_START: f32 = 8.0;
+const ROW_GAP: f32 = 8.0;
+const ROW_END: f32 = 6.0;
+/// How many names are measured to fit a column.
+const MEASURED_NAMES: usize = 200;
 
 impl AppView {
     /// The folders before the place, one column each. Empty in the other views.
@@ -56,7 +64,14 @@ impl AppView {
                 .child(content)
                 .into_any_element(),
         });
-        let width = self.content_width(window) - columns.len() as f32 * COLUMN_WIDTH;
+        // Where each column ends. The one with a message has no line to drag.
+        let mut ends: Vec<(PathBuf, f32)> = Vec::new();
+        let mut end = 0.0;
+        for folder in folders.iter().chain(place.as_ref()) {
+            end += self.column_width(folder);
+            ends.push((folder.clone(), end));
+        }
+        let width = self.content_width(window) - end;
         let count = columns.len();
         let preview = self.render_column_preview(width.max(PREVIEW_WIDTH_MIN), cx);
         // The end is what to see when a column or the preview comes in.
@@ -75,7 +90,109 @@ impl AppView {
             .track_scroll(&self.columns_scroll)
             .children(columns)
             .children(preview)
+            .children(
+                ends.into_iter()
+                    .enumerate()
+                    .map(|(index, (folder, end))| self.render_column_line(index, folder, end, cx)),
+            )
             .into_any_element()
+    }
+
+    fn column_width(&self, folder: &Path) -> f32 {
+        self.column_widths
+            .get(folder)
+            .copied()
+            .unwrap_or(COLUMN_WIDTH)
+    }
+
+    /// The line at the end of a column. Dragging it changes the width of that one, and a double
+    /// click makes the longest name fit.
+    fn render_column_line(
+        &self,
+        index: usize,
+        folder: PathBuf,
+        end: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let start = end - self.column_width(&folder);
+        let dragged = folder.clone();
+        Splitter::new(("column-line", index), Axis::Horizontal)
+            .at(px(end - 1.0))
+            .dragging(self.resizing_column.as_ref() == Some(&folder))
+            .on_press(
+                cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                    match event.click_count {
+                        2 => {
+                            let width = view.fitted_column(&folder, window, cx);
+                            view.column_widths.insert(folder.clone(), width);
+                        }
+                        _ => view.resizing_column = Some(folder.clone()),
+                    }
+                    cx.notify();
+                }),
+            )
+            .on_drag(cx.listener(move |view, drag: &SplitterDrag, _, cx| {
+                let width = (f32::from(drag.offset) - start)
+                    .round()
+                    .clamp(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX);
+                view.column_widths.insert(dragged.clone(), width);
+                cx.notify();
+            }))
+            .on_release(cx.listener(|view, _, _, cx| {
+                view.resizing_column = None;
+                cx.notify();
+            }))
+            .into_any_element()
+    }
+
+    /// The width of a column where its longest name fits.
+    fn fitted_column(&self, folder: &Path, window: &Window, cx: &App) -> f32 {
+        let tab = &self.tab().state;
+        let mut names: Vec<(String, bool)> = match tab.place().folder() == Some(folder) {
+            true => tab
+                .rows()
+                .iter()
+                .map(|row| (row.entry.name.clone(), row.entry.is_folder()))
+                .collect(),
+            false => tab
+                .folder(folder)
+                .unwrap_or_default()
+                .iter()
+                .map(|entry| (entry.name.clone(), entry.is_folder()))
+                .collect(),
+        };
+        // Only the ones with more letters can be the widest: measuring thousands takes a while.
+        names.sort_by_key(|(name, _)| std::cmp::Reverse(name.chars().count()));
+        names.truncate(MEASURED_NAMES);
+        let theme = cx.theme();
+        let (font, size) = (font(theme.font_family.clone()), theme.font_size);
+        let widest = names
+            .into_iter()
+            .map(|(name, is_folder)| {
+                let run = TextRun {
+                    len: name.len(),
+                    font: font.clone(),
+                    color: theme.foreground,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let text = window
+                    .text_system()
+                    .shape_line(name.into(), size, &[run], None);
+                let arrow = if is_folder {
+                    LIST_CHEVRON + ROW_GAP
+                } else {
+                    0.0
+                };
+                f32::from(text.width) + arrow
+            })
+            .fold(0.0, f32::max);
+        // One more pixel: the text is cut when it measures a fraction more than its room.
+        let around = 2.0 * COLUMN_PADDING + ROW_START + LIST_ICON + ROW_GAP + ROW_END + 2.0;
+        (widest + around)
+            .ceil()
+            .clamp(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX)
     }
 
     /// A folder of the path. Its items go to their place with one click.
@@ -87,6 +204,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let rows = self.tab().state.folder(&folder).unwrap_or_default();
+        let width = self.column_width(&folder);
         let list = uniform_list(
             ("column", index),
             rows.len(),
@@ -107,13 +225,17 @@ impl AppView {
                     .collect::<Vec<_>>()
             }),
         );
-        column_frame(cx).child(list.size_full()).into_any_element()
+        column_frame(width, cx)
+            .child(list.size_full())
+            .into_any_element()
     }
 
     /// The items of the place, where the selection is.
     fn render_last_column(&self, cx: &mut Context<Self>) -> AnyElement {
         let rows = self.tab().state.rows();
         let scroll = self.tab().scroll.clone();
+        let folder = self.tab().state.place().folder();
+        let width = folder.map_or(COLUMN_WIDTH, |folder| self.column_width(folder));
         let list = uniform_list(
             ("last-column", self.tab().state.id),
             rows.len(),
@@ -130,7 +252,9 @@ impl AppView {
             }),
         )
         .track_scroll(&scroll);
-        column_frame(cx).child(list.size_full()).into_any_element()
+        column_frame(width, cx)
+            .child(list.size_full())
+            .into_any_element()
     }
 
     fn column_row(
@@ -157,9 +281,9 @@ impl AppView {
             ))
             .w_full()
             .h(px(COLUMN_ROW_HEIGHT))
-            .pl(px(8.0))
-            .pr(px(6.0))
-            .gap(px(8.0))
+            .pl(px(ROW_START))
+            .pr(px(ROW_END))
+            .gap(px(ROW_GAP))
             .items_center()
             .rounded(px(RADIUS_SM))
             .map(|row| match (selected, open) {
@@ -232,10 +356,10 @@ impl AppView {
     }
 }
 
-fn column_frame(cx: &App) -> Div {
+fn column_frame(width: f32, cx: &App) -> Div {
     div()
         .flex_none()
-        .w(px(COLUMN_WIDTH))
+        .w(px(width))
         .h_full()
         .p(px(COLUMN_PADDING))
         .border_r_1()

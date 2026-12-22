@@ -223,7 +223,7 @@ impl AppView {
     fn render_switcher(&self, palette: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_switcher(cx);
         let place = self.tab().state.place();
-        let name = place.name();
+        let name = self.place_name(place);
         let trigger = Button::new("switcher")
             .ghost()
             .h(px(TITLE_BUTTON))

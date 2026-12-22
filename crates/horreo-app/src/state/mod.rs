@@ -1,5 +1,6 @@
 //! The state of the app, without views: everything here is unit tested without a window.
 
+pub mod columns;
 pub mod config;
 pub mod filter;
 pub mod format;
