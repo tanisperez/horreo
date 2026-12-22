@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shellcheck
-        run: shellcheck packaging/linux/*.sh
+        run: shellcheck site/install.sh site/screenshots/*.sh packaging/linux/*.sh
       - name: Test
         run: packaging/linux/test-install.sh
 

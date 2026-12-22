@@ -72,6 +72,7 @@ build_rpm() {
     wrapper=$(mktemp)
     {
         echo '#!/bin/sh'
+        # shellcheck disable=SC2016 # The variables are for the script it writes.
         echo '[ "$1" = gpg ] && shift'
         if [ -n "${GPG_PASSPHRASE_FILE:-}" ]; then
             echo "exec gpg --pinentry-mode loopback --passphrase-file '$GPG_PASSPHRASE_FILE' \"\$@\""
