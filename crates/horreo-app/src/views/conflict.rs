@@ -59,7 +59,7 @@ pub(super) fn open(
             }),
             CONFLICT_WIDTH,
             None,
-            ModalPlacement::Centered,
+            ModalPlacement::DEFAULT,
             window,
             move |_, cx| render(&content, cx),
         )

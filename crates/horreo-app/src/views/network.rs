@@ -218,7 +218,7 @@ impl AppView {
                 dialog.overlay_closable(false),
                 CONNECT_WIDTH,
                 None,
-                ModalPlacement::Centered,
+                ModalPlacement::DEFAULT,
                 window,
                 move |_, _| content.clone().into_any_element(),
             )
@@ -244,7 +244,7 @@ impl AppView {
                 dialog.on_ok(|_, _, _| true),
                 CONNECT_WIDTH,
                 None,
-                ModalPlacement::Centered,
+                ModalPlacement::DEFAULT,
                 window,
                 move |_, cx| {
                     let palette = cx.palette();

@@ -156,6 +156,7 @@ mod applications {
             .filter(|entry| !entry.is_empty());
         let folders = data_folders();
         let mut seen = HashSet::new();
+        let mut names = HashSet::new();
         default
             .into_iter()
             .chain(folders.iter().flat_map(|folder| {
@@ -171,6 +172,8 @@ mod applications {
                 let name = name(&fs::read_to_string(&path).ok()?, languages)?;
                 Some(Application { name, entry: path })
             })
+            // Some applications install the same thing under two ids, as Google Chrome does.
+            .filter(|application| names.insert(application.name.clone()))
             .collect()
     }
 
