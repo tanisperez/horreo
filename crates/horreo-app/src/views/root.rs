@@ -27,6 +27,7 @@ use crate::state::transfers::Transfers;
 use crate::theme::PaletteExt;
 use crate::theme::metrics::{SIDEBAR_WIDTH, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN};
 
+use super::band::Band;
 use super::find::Find;
 use super::operations::{Clip, Rename, UndoStep};
 use super::preview::Preview;
@@ -83,6 +84,8 @@ pub struct AppView {
     pub(super) rename: Option<Rename>,
     /// A new folder, whose name is typed as soon as it shows.
     pub(super) rename_when_listed: Option<PathBuf>,
+    /// The rectangle that selects.
+    pub(super) band: Option<Band>,
     /// The items under the pointer during a drag.
     pub(super) dragging: Vec<PathBuf>,
     /// What the trash holds, with where each item is kept.
@@ -150,6 +153,7 @@ impl AppView {
             clip: None,
             rename: None,
             rename_when_listed: None,
+            band: None,
             dragging: Vec::new(),
             trashed: Vec::new(),
             menu_on_item: false,

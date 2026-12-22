@@ -158,7 +158,7 @@ pub(super) fn shrink(path: &Path, side: u32) -> io::Result<DynamicImage> {
 pub(super) fn to_render(picture: DynamicImage) -> Arc<RenderImage> {
     let mut pixels = picture.into_rgba8();
     // gpui wants blue first.
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     Arc::new(RenderImage::new(vec![Frame::new(pixels)]))

@@ -140,7 +140,7 @@ impl AppView {
             shares
                 .iter()
                 .filter_map(|share| horreo_net::disconnect(share).err())
-                .last()
+                .next_back()
         });
         cx.spawn_in(window, async move |this, cx| {
             let failed = work.await;

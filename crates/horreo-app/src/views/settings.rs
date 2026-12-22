@@ -77,16 +77,6 @@ impl AppView {
         });
     }
 
-    pub(super) fn open_settings_at(
-        &mut self,
-        category: SettingsCategory,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.settings_page.category = category;
-        self.open_settings(window, cx);
-    }
-
     fn new_selects(&self, window: &mut Window, cx: &mut Context<Self>) -> Selects {
         let installed = cx.text_system().all_font_names();
         let language = select_state(

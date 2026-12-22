@@ -240,3 +240,18 @@ _version: 2
   es: "No se pudo deshacer: %{error}"
   gl: "Non se puido desfacer: %{error}"
   it: "Impossibile annullare: %{error}"
+"transfer.close":
+  en: "Stop the transfers and close?"
+  es: "¿Parar las transferencias y cerrar?"
+  gl: "Parar as transferencias e pechar?"
+  it: "Interrompere i trasferimenti e chiudere?"
+"transfer.close_detail":
+  en: "What is already copied stays. The item being copied now is discarded."
+  es: "Lo que ya se ha copiado se queda. El elemento que se está copiando ahora se descarta."
+  gl: "O que xa se copiou queda. O elemento que se está copiando agora descártase."
+  it: "Ciò che è già copiato resta. L'elemento in corso di copia viene scartato."
+"transfer.close_confirm":
+  en: "Stop and close"
+  es: "Parar y cerrar"
+  gl: "Parar e pechar"
+  it: "Interrompi e chiudi"

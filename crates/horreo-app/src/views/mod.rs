@@ -1,6 +1,7 @@
 //! The views. `root` holds the state and the frame of the window; each other module adds one part
 //! of it to `AppView`.
 
+mod band;
 mod columns;
 mod conflict;
 mod content;

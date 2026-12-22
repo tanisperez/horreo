@@ -45,6 +45,11 @@ impl AppView {
         let palette = cx.palette();
         let wide = f32::from(window.viewport_size().width) >= SEARCH_TRIGGER_MIN_WINDOW;
         let bar = telaio_app::window::title_bar(window, cx)
+            .on_close_window(cx.listener(|this, _, window, cx| {
+                if this.should_close(window, cx) {
+                    window.remove_window();
+                }
+            }))
             .h(px(TITLE_BAR_HEIGHT))
             .child(
                 h_flex()

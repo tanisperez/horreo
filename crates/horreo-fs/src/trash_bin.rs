@@ -117,5 +117,10 @@ pub fn newest_of(items: &[Trashed], original: &Path) -> Option<Trashed> {
         .cloned()
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-fn _unused(_: &Path) {}
+/// The folder to watch for changes in the trash. Windows keeps one per disk and has none to name.
+pub fn folder() -> Option<PathBuf> {
+    match cfg!(target_os = "linux") {
+        true => dirs::data_dir().map(|data| data.join("Trash/files")),
+        false => None,
+    }
+}

@@ -735,7 +735,7 @@ fn edit_error(error: &EditError) -> String {
     }
 }
 
-fn confirm(
+pub(super) fn confirm(
     title: String,
     text: String,
     label: String,

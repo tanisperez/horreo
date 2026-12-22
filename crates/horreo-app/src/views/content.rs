@@ -91,12 +91,19 @@ impl AppView {
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
                     this.focus.focus(window, cx);
-                    if !event.modifiers.secondary(cx) && !event.modifiers.shift {
-                        this.tab_mut().state.selection.clear();
-                        cx.notify();
-                    }
+                    this.start_band(event, cx);
                 }),
             )
+            .on_mouse_move(cx.listener(|this, event, _, cx| this.move_band(event, cx)))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.end_band(cx)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.end_band(cx)),
+            )
+            .overflow_hidden()
             // The side buttons of the mouse, as in a browser.
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
@@ -175,7 +182,8 @@ impl AppView {
                 }),
             )
             .on_action(cx.listener(|this, _: &Undo, window, cx| this.undo_last(window, cx)))
-            .child(content);
+            .child(content)
+            .children(self.render_band(cx));
         let files = match self.tab().state.place().folder().map(Path::to_path_buf) {
             Some(folder) => self.drop_target(files, &folder, cx),
             None => files,

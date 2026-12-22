@@ -79,6 +79,12 @@ fn main() -> ExitCode {
             let opened = cx.open_window(options, move |window, cx| {
                 telaio_ui::ThemeChoice::from(theme_choice).apply(Some(window), cx);
                 let view = cx.new(|cx| AppView::new(settings, targets, show_whats_new, window, cx));
+                let closing = view.downgrade();
+                window.on_window_should_close(cx, move |window, cx| {
+                    closing
+                        .update(cx, |view, cx| view.should_close(window, cx))
+                        .unwrap_or(true)
+                });
                 remember_window_size(saved, &view, window, cx);
                 // Always listening: Settings can switch to "System" at any time.
                 let weak = view.downgrade();

@@ -26,7 +26,8 @@ pub fn compress(
     }
     let archive = free_path(&folder.join(format!("{name}.zip")), false);
     // In the same folder, so the last step is only a rename.
-    let partial = free_path(&archive.with_extension("zip.horreo-part"), false);
+    // With a dot, as the partial copies: it stays hidden while it grows.
+    let partial = free_path(&folder.join(format!(".{name}.zip.horreo-part")), false);
     let result = write(sources, &partial, control)
         .and_then(|()| fs::rename(&partial, &archive).map_err(Stop::from));
     if result.is_err() {

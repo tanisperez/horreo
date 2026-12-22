@@ -29,14 +29,6 @@ impl Selection {
         self.cursor.as_deref()
     }
 
-    /// The only selected item, when there is just one.
-    pub fn single(&self) -> Option<&Path> {
-        match self.paths.len() {
-            1 => self.paths.iter().next().map(PathBuf::as_path),
-            _ => None,
-        }
-    }
-
     pub fn clear(&mut self) {
         *self = Selection::default();
     }
@@ -138,7 +130,7 @@ mod tests {
         selection.only(Path::new("a"));
         selection.toggle(Path::new("d"));
         selection.toggle(Path::new("a"));
-        assert_eq!(selection.single(), Some(Path::new("d")));
+        assert_eq!(selected(&selection), ["d"]);
         selection.toggle(Path::new("d"));
         assert!(selection.is_empty());
     }

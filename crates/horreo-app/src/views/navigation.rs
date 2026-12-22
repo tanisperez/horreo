@@ -51,6 +51,12 @@ impl AppView {
 
     /// Lists again the folders on screen that `paths` belong to.
     pub(super) fn changed(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        if *self.tab().state.place() == Place::Trash
+            && let Some(folder) = trash_bin::folder()
+            && paths.iter().any(|path| watch::affects(path, &folder))
+        {
+            self.list_place(cx);
+        }
         for folder in self.shown_folders() {
             if paths.iter().any(|path| watch::affects(path, &folder)) {
                 self.list_folder(folder, cx);
@@ -69,7 +75,11 @@ impl AppView {
     pub(super) fn sync_watcher(&mut self) {
         let folders = self.shown_folders();
         self.tab_mut().state.keep_folders(&folders);
-        self.watcher.watch(folders);
+        let trash = match self.tab().state.place() {
+            Place::Trash => trash_bin::folder().filter(|folder| folder.is_dir()),
+            Place::Folder(_) | Place::Server(_) => None,
+        };
+        self.watcher.watch(folders.into_iter().chain(trash));
     }
 
     /// Lists the place and the other folders of the tab again, showing what there was meanwhile.
@@ -345,7 +355,9 @@ impl AppView {
     /// Closes a tab, or the window with the last one.
     pub(super) fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.tabs.len() == 1 {
-            window.remove_window();
+            if self.should_close(window, cx) {
+                window.remove_window();
+            }
             return;
         }
         self.tabs.remove(index);

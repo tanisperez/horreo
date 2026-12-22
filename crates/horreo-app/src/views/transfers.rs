@@ -22,10 +22,14 @@ use crate::theme::metrics::{
 };
 use crate::theme::{Palette, PaletteExt};
 
+use super::operations::confirm;
 use super::root::AppView;
 
 /// How often the progress repaints. Nothing runs once the last job ends.
 const TICK: Duration = Duration::from_millis(250);
+
+/// How often a window that closes looks whether its jobs ended.
+const CLEAN_UP: Duration = Duration::from_millis(50);
 
 /// The answer to a conflict, and whether it is for the next ones too.
 pub type Answer = Option<(Choice, bool)>;
@@ -110,6 +114,43 @@ impl AppView {
             self.tick(cx);
         }
         cx.notify();
+    }
+
+    /// Whether the window can close now. With jobs running it asks, and then waits for them to
+    /// clean up what they left half done.
+    pub fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.transfers.any_running() {
+            return true;
+        }
+        let weak = cx.weak_entity();
+        confirm(
+            t!("transfer.close").into_owned(),
+            t!("transfer.close_detail").into_owned(),
+            t!("transfer.close_confirm").into_owned(),
+            true,
+            move |window, cx| {
+                let _ = weak.update(cx, |view, cx| view.close_after_jobs(window, cx));
+            },
+            window,
+            cx,
+        );
+        false
+    }
+
+    fn close_after_jobs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for job in &self.transfers.jobs {
+            job.control.cancel();
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            while this
+                .update(cx, |view, _| view.transfers.any_running())
+                .unwrap_or(false)
+            {
+                cx.background_executor().timer(CLEAN_UP).await;
+            }
+            let _ = cx.update(|window, _| window.remove_window());
+        })
+        .detach();
     }
 
     fn tick(&self, cx: &mut Context<Self>) {
