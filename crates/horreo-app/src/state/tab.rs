@@ -30,6 +30,17 @@ pub struct Row {
     pub depth: usize,
 }
 
+/// The listing that runs, so that a large folder is not read twice at the same time.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Reading {
+    #[default]
+    None,
+    /// Of this [`Tab::generation`].
+    One(u64),
+    /// As above, and something changed since it started.
+    Outdated(u64),
+}
+
 /// A tab.
 pub struct Tab {
     pub id: u64,
@@ -40,6 +51,7 @@ pub struct Tab {
     pub listing: Listing,
     /// Changes with every place, so a listing that arrives late is recognized.
     pub generation: u64,
+    reading: Reading,
     entries: Vec<Arc<Entry>>,
     /// The items of other folders on screen: the expanded ones and the columns.
     folders: HashMap<PathBuf, Vec<Arc<Entry>>>,
@@ -64,6 +76,7 @@ impl Tab {
             show_hidden,
             listing: Listing::Loading,
             generation: 0,
+            reading: Reading::default(),
             entries: Vec::new(),
             folders: HashMap::new(),
             visible_folders: HashMap::new(),
@@ -156,6 +169,26 @@ impl Tab {
         self.selection.clear();
         self.pending.clear();
         self.rebuild();
+    }
+
+    /// Whether a listing of this place runs.
+    pub fn is_reading(&self) -> bool {
+        matches!(self.reading, Reading::One(of) | Reading::Outdated(of) if of == self.generation)
+    }
+
+    /// Asks to list the place. False when a listing runs already: it is repeated when it ends.
+    pub fn start_reading(&mut self) -> bool {
+        let start = !self.is_reading();
+        self.reading = match start {
+            true => Reading::One(self.generation),
+            false => Reading::Outdated(self.generation),
+        };
+        start
+    }
+
+    /// The listing ended. True when it must run again.
+    pub fn end_reading(&mut self) -> bool {
+        matches!(std::mem::take(&mut self.reading), Reading::Outdated(_))
     }
 
     pub fn select_when_listed(&mut self, paths: Vec<PathBuf>) {
@@ -459,6 +492,26 @@ mod tests {
             .iter()
             .map(|row| format!("{}{}", " ".repeat(row.depth), row.entry.name))
             .collect()
+    }
+
+    #[test]
+    fn a_place_is_read_once_at_a_time() {
+        let mut tab = Tab::new(
+            0,
+            Place::Folder("/x".into()),
+            ViewMode::List,
+            Sorting::default(),
+            false,
+        );
+        assert!(tab.start_reading());
+        assert!(!tab.start_reading(), "it already runs");
+        assert!(tab.end_reading(), "something changed meanwhile");
+        assert!(tab.start_reading());
+        // Another place does not wait for the listing of this one.
+        tab.go(Place::Folder("/y".into()));
+        assert!(!tab.is_reading());
+        assert!(tab.start_reading());
+        assert!(!tab.end_reading());
     }
 
     #[test]

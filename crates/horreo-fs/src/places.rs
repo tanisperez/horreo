@@ -104,6 +104,57 @@ pub fn volume_of<'a>(path: &Path, volumes: &'a [Volume]) -> Option<&'a Volume> {
         .max_by_key(|volume| volume.mount_point.components().count())
 }
 
+/// Whether `path` is on a disk of this computer, whose changes the system tells. A network folder
+/// also changes from other computers, which nobody tells.
+#[cfg(target_os = "linux")]
+pub fn is_local(path: &Path, _volumes: &[Volume]) -> bool {
+    std::fs::read_to_string("/proc/self/mounts")
+        .is_ok_and(|mounts| file_system_of(path, &mounts).is_some_and(tells_changes))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn is_local(path: &Path, volumes: &[Volume]) -> bool {
+    volume_of(path, volumes).is_some()
+}
+
+/// The file system that holds `path`, from the mounts of Linux. The last one over the same folder
+/// is the one seen.
+#[cfg(target_os = "linux")]
+fn file_system_of<'a>(path: &Path, mounts: &'a str) -> Option<&'a str> {
+    mounts
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split(' ').skip(1);
+            // The kernel escapes what would break the line.
+            let folder = fields.next()?.replace("\\040", " ");
+            Some((PathBuf::from(folder), fields.next()?))
+        })
+        .filter(|(folder, _)| path.starts_with(folder))
+        .max_by_key(|(folder, _)| folder.components().count())
+        .map(|(_, file_system)| file_system)
+}
+
+/// The usual file systems of disks. Any other one is read again when in doubt.
+#[cfg(target_os = "linux")]
+fn tells_changes(file_system: &str) -> bool {
+    matches!(
+        file_system,
+        "ext2"
+            | "ext3"
+            | "ext4"
+            | "btrfs"
+            | "xfs"
+            | "f2fs"
+            | "zfs"
+            | "bcachefs"
+            | "tmpfs"
+            | "ntfs3"
+            | "fuseblk"
+            | "vfat"
+            | "exfat"
+    )
+}
+
 /// Keeps what a person calls a disk.
 fn select(raw: Vec<Volume>, windows: bool) -> Vec<Volume> {
     let mut kept: Vec<Volume> = raw
@@ -242,5 +293,21 @@ mod tests {
         assert_eq!(decode_udev("My\\x20Disk"), "My Disk");
         assert_eq!(decode_udev("m\\xc3\\xbasica"), "música");
         assert_eq!(decode_udev("odd\\x"), "odd\\x");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn network_folders_are_not_local() {
+        let mounts = "/dev/sda1 / ext4 rw 0 0\n\
+                      nas:/data /mnt/my\\040nas nfs4 rw 0 0\n\
+                      gvfsd-fuse /run/user/1000/gvfs fuse.gvfsd-fuse rw 0 0\n\
+                      tmpfs /tmp tmpfs rw 0 0\n";
+        let local = |path: &str| file_system_of(Path::new(path), mounts).is_some_and(tells_changes);
+        assert!(local("/home/ana"));
+        assert!(local("/tmp/x"));
+        assert!(!local("/mnt/my nas/photos"));
+        assert!(!local(
+            "/run/user/1000/gvfs/smb-share:server=nas,share=photos"
+        ));
     }
 }

@@ -108,12 +108,12 @@ impl AppView {
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        // Disks come and go, and a network folder does not say when it changes.
+        // Disks come and go without a word.
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.refresh_volumes(cx);
                 if this.tab().find.is_none() {
-                    this.refresh(cx);
+                    this.refresh_untold(cx);
                 }
             }
         });
@@ -170,8 +170,11 @@ impl AppView {
         if view.tabs.is_empty() {
             view.open_tab(Self::home(), cx);
         }
-        view.active = 0;
-        view.shown(cx);
+        // Opening a tab already lists it.
+        if view.active != 0 {
+            view.active = 0;
+            view.shown(cx);
+        }
         if show_whats_new {
             view.in_window(cx, |view, window, cx| view.open_whats_new(window, cx));
         }

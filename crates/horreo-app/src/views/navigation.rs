@@ -89,6 +89,27 @@ impl AppView {
         self.list_others(cx);
     }
 
+    /// Lists again the folders on screen that do not say when they change, as the ones of the
+    /// network.
+    pub(super) fn refresh_untold(&mut self, cx: &mut Context<Self>) {
+        let told =
+            |folder: &Path| self.watcher.watches(folder) && places::is_local(folder, &self.volumes);
+        let place = self.tab().state.place().folder().map(Path::to_path_buf);
+        let place_is_told = place.as_deref().is_some_and(told);
+        let others: Vec<PathBuf> = self
+            .shown_folders()
+            .into_iter()
+            .filter(|folder| Some(folder) != place.as_ref() && !told(folder))
+            .collect();
+        // The window is also activated when it opens, with the first listing running.
+        if !place_is_told && !self.tab().state.is_reading() {
+            self.list_place(cx);
+        }
+        for folder in others {
+            self.list_folder(folder, cx);
+        }
+    }
+
     /// Lists the folders on screen besides the place: the expanded ones and the columns.
     pub(super) fn list_others(&mut self, cx: &mut Context<Self>) {
         let place = self.tab().state.place().folder().map(Path::to_path_buf);
@@ -123,14 +144,16 @@ impl AppView {
         let id = self.tab().state.id;
         let path = folder.clone();
         let sorting = self.tab().state.sorting();
-        let read = cx.background_spawn(async move {
+        let read = on_a_thread(move || {
             list::read_folder(&path).map(|mut entries| {
                 sort_entries(&mut entries, sorting);
                 entries
             })
         });
         cx.spawn(async move |this, cx| {
-            let result = read.await;
+            let Some(result) = read.await else {
+                return;
+            };
             let _ = this.update(cx, |view, cx| {
                 let Some(tab) = view.tabs.iter_mut().find(|tab| tab.state.id == id) else {
                     return;
@@ -150,11 +173,12 @@ impl AppView {
 
     /// Lists the place of the active tab.
     pub(super) fn list_place(&mut self, cx: &mut Context<Self>) {
-        let tab = &self.tab().state;
+        let tab = &mut self.tab_mut().state;
         // The matches of a search are not a listing.
-        if tab.is_searching() {
+        if tab.is_searching() || !tab.start_reading() {
             return;
         }
+        let tab = &self.tab().state;
         let (id, generation, place) = (tab.id, tab.generation, tab.place().clone());
         let credentials = match &place {
             Place::Server(address) => self.credentials(address),
@@ -163,14 +187,16 @@ impl AppView {
         let start = Instant::now();
         let sorting = tab.sorting();
         // Sorting is part of the work: a large folder must not stop the window.
-        let read = cx.background_spawn(async move {
+        let read = on_a_thread(move || {
             read_place(&place, credentials.as_ref()).map(|mut listed| {
                 sort_entries(&mut listed.entries, sorting);
                 listed
             })
         });
         cx.spawn(async move |this, cx| {
-            let result = read.await;
+            let Some(result) = read.await else {
+                return;
+            };
             let read = start.elapsed();
             let _ = this.update(cx, |view, cx| {
                 let Some(tab) = view.tabs.iter_mut().find(|tab| tab.state.id == id) else {
@@ -180,6 +206,12 @@ impl AppView {
                 if tab.state.generation != generation {
                     return;
                 }
+                if tab.state.end_reading() && view.tab().state.id == id {
+                    view.list_place(cx);
+                }
+                let Some(tab) = view.tabs.iter_mut().find(|tab| tab.state.id == id) else {
+                    return;
+                };
                 let selecting = tab.state.is_selecting();
                 let was_ready = tab.state.listing == Listing::Ready;
                 let mut ask = None;
@@ -553,6 +585,19 @@ impl AppView {
             tab.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
         }
     }
+}
+
+/// Runs `work` on a thread of its own, which ends with it. The system then gives the memory of one
+/// reading to the next: on the threads of the executor, each one keeps what its last large folder
+/// needed.
+fn on_a_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> impl Future<Output = Option<T>> {
+    let (send, receive) = async_channel::bounded(1);
+    std::thread::spawn(move || {
+        let _ = send.try_send(work());
+    });
+    async move { receive.recv().await.ok() }
 }
 
 /// The items of a place.

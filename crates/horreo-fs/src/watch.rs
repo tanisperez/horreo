@@ -31,6 +31,11 @@ impl FolderWatcher {
         }
     }
 
+    /// Whether the changes of `folder` are announced.
+    pub fn watches(&self, folder: &Path) -> bool {
+        self.watched.contains(folder)
+    }
+
     /// Watches exactly `folders`, letting go of the ones it no longer needs.
     pub fn watch(&mut self, folders: impl IntoIterator<Item = PathBuf>) {
         let Some(watcher) = &mut self.watcher else {
