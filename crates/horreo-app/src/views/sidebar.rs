@@ -330,7 +330,7 @@ impl AppView {
             self.settings.name_server(&rename.server, &name);
             self.save_settings(cx);
         }
-        self.focus.focus(window, cx);
+        self.leave_field(&rename.input, window, cx);
         cx.notify();
     }
 

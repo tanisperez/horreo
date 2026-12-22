@@ -377,7 +377,12 @@ fn parse_settings(content: &str) -> Settings {
         &mut settings.favorites,
         texts("favorites").map(|list| list.into_iter().map(PathBuf::from).collect()),
     );
-    set(&mut settings.servers, texts("servers"));
+    // As Hórreo writes them, so one typed by hand can be renamed and removed too.
+    let written = |server: String| SmbAddress::parse(&server).map_or(server, |found| found.url());
+    set(
+        &mut settings.servers,
+        texts("servers").map(|list| list.into_iter().map(written).collect()),
+    );
     if let Some(names) = table.get("server_names").and_then(toml::Value::as_table) {
         for (server, name) in names {
             if let Some(name) = name.as_str() {
@@ -441,6 +446,12 @@ mod tests {
         assert_eq!(settings.server_name(&other), "192.168.0.15:4450");
         settings.name_server("smb://192.168.0.15", "");
         assert_eq!(settings.server_name(&share), "192.168.0.15");
+    }
+
+    #[test]
+    fn a_server_typed_in_the_file_is_read_as_the_others() {
+        let settings = parse_settings("servers = [\"nas\", \"smb://nas:4450\"]");
+        assert_eq!(settings.servers, ["smb://nas", "smb://nas:4450"]);
     }
 
     #[test]

@@ -170,13 +170,27 @@ impl AppView {
         }
     }
 
+    /// Gives the focus back to the files when a name is done, unless something else took it: a
+    /// click on another field, or the key that opens one.
+    pub(super) fn leave_field(
+        &self,
+        input: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let field = input.focus_handle(cx);
+        if window.focused(cx).is_none_or(|focused| focused == field) {
+            self.focus.focus(window, cx);
+        }
+    }
+
     fn commit_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(rename) = self.rename.take() else {
             return;
         };
         let name = rename.input.read(cx).value().trim().to_string();
         let from = rename.path;
-        self.focus.focus(window, cx);
+        self.leave_field(&rename.input, window, cx);
         cx.notify();
         if name.is_empty() || name == name_of(&from) {
             return;
