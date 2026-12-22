@@ -23,7 +23,7 @@ pub const UPDATER: UpdaterConfig = UpdaterConfig {
 
 /// The command that installs Hórreo on Linux and, run again, updates it. The same as in the
 /// README.
-pub const INSTALL_COMMAND: &str = "curl -fsSL https://raw.githubusercontent.com/tanisperez/horreo/main/packaging/linux/install.sh | bash";
+pub const INSTALL_COMMAND: &str = "curl -fsSL https://horreo.tanis.codes/install.sh | bash";
 
 /// What Hórreo tells telaio-app's `Updater`.
 pub static SETUP: UpdaterSetup = UpdaterSetup {

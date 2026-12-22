@@ -1,0 +1,23 @@
+title: Files and folders
+description: Where Hórreo keeps its settings, its recent folders, its window size and its log file.
+---
+<h1>Files and folders</h1>
+<p class="lead">Hórreo keeps a few small files of its own. Uninstalling leaves them in place.</p>
+
+<div class="table"><table>
+    <thead><tr><th>File</th><th>Linux</th><th>Windows</th></tr></thead>
+    <tbody>
+        <tr><td>Settings</td><td><code>~/.config/horreo/settings.toml</code></td><td><code>%APPDATA%\horreo\settings.toml</code></td></tr>
+        <tr><td>The last 20 folders</td><td><code>~/.config/horreo/recents.toml</code></td><td><code>%APPDATA%\horreo\recents.toml</code></td></tr>
+        <tr><td>Window size</td><td><code>~/.config/horreo/window.toml</code></td><td><code>%APPDATA%\horreo\window.toml</code></td></tr>
+        <tr><td>Last version that ran</td><td><code>~/.config/horreo/last-version.txt</code></td><td><code>%APPDATA%\horreo\last-version.txt</code></td></tr>
+        <tr><td>Log file</td><td><code>~/.local/state/horreo/horreo.log</code></td><td><code>%LOCALAPPDATA%\Hórreo\logs\horreo.log</code></td></tr>
+    </tbody>
+</table></div>
+<p>On Linux, <code>XDG_CONFIG_HOME</code> and <code>XDG_STATE_HOME</code> move them.</p>
+
+<h2>Log file</h2>
+<p>It has what Hórreo does and what fails. It never has passwords. At 5 MB it is renamed, and ten files are kept at most.</p>
+
+<h2>Files that end in .horreo-part</h2>
+<p>A copy that is not finished yet. They are hidden and disappear at the end of the copy, or when it is cancelled. One that stays after a power cut can be deleted.</p>

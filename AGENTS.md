@@ -28,13 +28,14 @@ read the live page before changing it or writing UI, never a local copy.
   Settings or `--file-manager=on`. Uninstalling gives them back. Windows 11 no longer lets the
   registry change Win+E: a process without a window takes it (`docs/architecture.md`).
 - English, Spanish, Galician and Italian.
+- The website is https://horreo.tanis.codes, made from ted's: `site/`, in English. It serves
+  `install.sh` and the signed APT and DNF repositories.
 - `gpui-kit` stays at 1.0.0, the version of telaio v0.57.0. `cargo tree -d --depth 0 | grep gpui`
   prints nothing.
 
 ## Pending decisions (ask before choosing)
 
-- A website (`horreo.tanis.codes`), the user docs, and APT, DNF and AUR repositories. Until then
-  `install.sh` is served from the repository.
+- An AUR package.
 - Code signing on Windows.
 
 ## Architecture
@@ -51,6 +52,7 @@ See `docs/architecture.md`. In short: `horreo-core` (no IO), `horreo-fs`, `horre
   the clipboard are used from a background thread.
 - An idle window does no work: folders are watched, not polled.
 - Passwords are never logged, nor written in the settings, nor passed as arguments of a command.
+- A change the user sees updates `site/docs-src/pages/` in the same commit, and `make docs` passes.
 - A dialog as tall as its content uses `ModalPlacement::DEFAULT`, never `Centered`.
 
 ## Testing
@@ -65,4 +67,5 @@ See `docs/architecture.md`. In short: `horreo-core` (no IO), `horreo-fs`, `horre
 
 ## Commands
 
-`make` lists them. Before a task is done: `make format`, `make lint` and `make test`.
+`make` lists them. Before a task is done: `make format`, `make lint` and `make test`,
+and `make docs` when the user docs change.

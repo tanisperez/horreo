@@ -1,0 +1,26 @@
+title: Troubleshooting
+description: What to do when Hórreo does not start, a server does not open, or the shortcut does nothing.
+---
+<h1>Troubleshooting</h1>
+<p class="lead">Most problems leave a trace in the <a href="files-and-folders.html#log-file">log file</a>. This shows more detail:</p>
+```shell
+$ HORREO_LOG=debug horreo
+```
+
+<h2>Win+E still opens Explorer</h2>
+<p>The change applies after signing out of Windows and in again. <code>horreo --file-manager=status</code> tells how it is.</p>
+
+<h2>Shared folders do not open on Linux</h2>
+<p><strong>Settings, Network</strong> tells whether GVfs and its SMB part are installed. See <a href="shared-folders.html#gvfs">What Linux needs</a>. After installing them, a new session may be needed.</p>
+
+<h2>A server does not show in the list</h2>
+<p>Only the ones that announce themselves do. The address can be typed all the same.</p>
+
+<h2>Hórreo does not start on Linux</h2>
+<p>It needs a Wayland or X11 session and the libraries its package lists as dependencies. Running <code>horreo</code> from a terminal shows the error.</p>
+
+<h2>Folders open nothing after removing Hórreo</h2>
+<p>A package that is not the Windows installer or the install script cannot give the folders back by itself. Installing Hórreo again and running <code>horreo --file-manager=off</code> before removing it solves it.</p>
+
+<h2>Reporting a problem</h2>
+<p>With an issue on <a href="https://github.com/tanisperez/horreo/issues">GitHub</a> that has the system, the version (<code>horreo --version</code>) and the end of the log file.</p>

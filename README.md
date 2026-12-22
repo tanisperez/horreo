@@ -10,16 +10,19 @@ Quick look with the space bar, shared SMB folders, and copies that can be paused
 continued after a name conflict. No accounts, no telemetry. A *hórreo* is the raised granary of
 Galicia, where things are kept safe.
 
+[Website](https://horreo.tanis.codes) · [Download](https://horreo.tanis.codes/install.html) ·
+[Documentation](https://horreo.tanis.codes/docs/)
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.webp">
-  <img src="docs/img/hero-light.webp" alt="The Hórreo window: the side bar with the favorites and the disks, and a folder in the icon view.">
+  <source media="(prefers-color-scheme: dark)" srcset="site/img/hero-dark.webp">
+  <img src="site/img/hero-light.webp" alt="The Hórreo window: three tabs, the side bar and a folder of landscapes in the icon view.">
 </picture>
 
 Look through pictures in the gallery:
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/gallery-dark.webp">
-  <img src="docs/img/gallery-light.webp" alt="The gallery view: a large picture, its details beside it and a strip with the others.">
+  <source media="(prefers-color-scheme: dark)" srcset="site/img/gallery-dark.webp">
+  <img src="site/img/gallery-light.webp" alt="The gallery view: a large picture, its details beside it and a strip with the others.">
 </picture>
 
 ## Install
@@ -30,11 +33,13 @@ Linux x86_64 and Windows x86_64.
 ### Linux
 
 ```
-curl -fsSL https://raw.githubusercontent.com/tanisperez/horreo/main/packaging/linux/install.sh | bash
+curl -fsSL https://horreo.tanis.codes/install.sh | bash
 ```
 
 The script installs the latest release under `~/.local`, updates it when it runs again and removes
-it with `--uninstall`. There are also a `.deb`, a `.rpm`, an Arch package and an AppImage.
+it with `--uninstall`. There are also signed APT and DNF
+repositories, an Arch package and an AppImage: see the
+[download page](https://horreo.tanis.codes/install.html).
 
 Shared folders need GVfs with its SMB part, which GNOME installs by default and KDE does not:
 
@@ -95,6 +100,7 @@ make install   # release build under ~/.local
 
 ## Documentation
 
+- [User documentation](https://horreo.tanis.codes/docs/)
 - [Architecture](docs/architecture.md)
 - [Design system](docs/design-system.md)
 - [Translations](docs/i18n.md)

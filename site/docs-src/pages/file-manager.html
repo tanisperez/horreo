@@ -1,0 +1,42 @@
+title: Hórreo as the file manager
+description: Opening Hórreo with Win+E or Meta+E, and for the folders other applications open.
+---
+<h1>Hórreo as the file manager</h1>
+<p class="lead">Hórreo can take the place of the file manager of the system. It only does it when asked, and it can be given back at any time.</p>
+
+<h2>Turning it on and off</h2>
+<ul>
+    <li><strong>Settings, System</strong> has two switches: the shortcut, and the folders other applications open.</li>
+    <li>The Windows installer has the option <strong>Use Hórreo as the file manager</strong>.</li>
+    <li>The <a href="installation.html#install-script">install script</a> asks on KDE, or takes <code>--file-manager</code>.</li>
+    <li>From a terminal:</li>
+</ul>
+```shell
+$ horreo --file-manager=on
+$ horreo --file-manager=off
+$ horreo --file-manager=status
+```
+
+<h2>What it changes</h2>
+<div class="table"><table>
+    <thead><tr><th>System</th><th>Shortcut</th><th>Folders of other applications</th></tr></thead>
+    <tbody>
+        <tr><td>Windows</td><td><kbd>Win</kbd> <kbd>E</kbd></td><td>Yes, with "Show in folder"</td></tr>
+        <tr><td>KDE Plasma</td><td><kbd>Meta</kbd> <kbd>E</kbd></td><td>Yes</td></tr>
+        <tr><td>GNOME and other desktops</td><td>Not supported</td><td>Yes</td></tr>
+    </tbody>
+</table></div>
+<p>All of it belongs to the current user and needs no administrator rights.</p>
+
+<h2>Windows</h2>
+<ul>
+    <li>The change of <kbd>Win</kbd> <kbd>E</kbd> applies after signing out and in again.</li>
+    <li>While it is on, a small process of Hórreo without a window starts with the session to receive the key.</li>
+    <li>The Explorer button of the task bar, and the applications that run <code>explorer.exe</code> by themselves, still open Explorer. So do places such as the Control Panel.</li>
+</ul>
+
+<h2>Linux</h2>
+<p>Some browsers ask another service of the desktop to show a downloaded file, and that service still opens the previous file manager.</p>
+
+<h2 id="uninstall">Before uninstalling</h2>
+<p>The Windows installer and the install script give everything back. A <code>.deb</code>, an <code>.rpm</code>, an Arch package and the portable zip cannot: <code>horreo --file-manager=off</code> has to be run before removing them.</p>

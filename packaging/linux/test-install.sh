@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Tests packaging/linux/install.sh end to end against fake releases served from file:// URLs, with a
+# Tests site/install.sh end to end against fake releases served from file:// URLs, with a
 # temporary HOME. No network, no root, nothing outside a temporary folder.
 #
 # Usage: packaging/linux/test-install.sh
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-script=$root/packaging/linux/install.sh
+script=$root/site/install.sh
 app_id=codes.tanis.horreo
 
 tmp=$(mktemp -d)

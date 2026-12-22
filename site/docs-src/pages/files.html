@@ -1,0 +1,50 @@
+title: Working with files
+description: Copying, moving, renaming, deleting, compressing and undoing in Hórreo.
+---
+<h1>Working with files</h1>
+<p class="lead">The right button has a menu with everything that can be done with the selected items. This page explains what is not obvious.</p>
+
+<h2>Selecting</h2>
+<p><kbd>Ctrl</kbd> and <kbd>Shift</kbd> with a click add items, as everywhere. Dragging from an empty place draws a rectangle that selects what it touches. <kbd>Ctrl</kbd> <kbd>A</kbd> selects everything.</p>
+
+<h2 id="copying">Copying and moving</h2>
+<p><kbd>Ctrl</kbd> <kbd>C</kbd>, <kbd>Ctrl</kbd> <kbd>X</kbd> and <kbd>Ctrl</kbd> <kbd>V</kbd>, or dragging. The files copied in Hórreo can be pasted in other applications, and the other way round.</p>
+<div class="table"><table>
+    <thead><tr><th>Dragging</th><th>What it does</th></tr></thead>
+    <tbody>
+        <tr><td>To the same disk</td><td>Moves.</td></tr>
+        <tr><td>To another disk or a server</td><td>Copies.</td></tr>
+        <tr><td>With <kbd>Ctrl</kbd></td><td>Always copies.</td></tr>
+        <tr><td>With <kbd>Shift</kbd></td><td>Always moves.</td></tr>
+    </tbody>
+</table></div>
+<p>A transfer that takes more than a moment shows its speed and the time left, and can be paused or cancelled. A file is written under a temporary name (<code>.horreo-part</code>) and renamed at the end, so a file with its final name is always whole.</p>
+
+<h2 id="conflicts">When a name is taken</h2>
+<p>Hórreo shows both files, with their size and date, and waits for an answer:</p>
+<div class="shot">
+    <img class="light" src="../img/conflict-light.webp" width="1800" height="1125" loading="lazy" alt="The question for a name already taken, with the size and date of both files and the buttons Skip, Replace and Keep both.">
+    <img class="dark" src="../img/conflict-dark.webp" width="1800" height="1125" loading="lazy" alt="The question for a name already taken, with the size and date of both files and the buttons Skip, Replace and Keep both.">
+</div>
+<ul>
+    <li><strong>Replace</strong> puts the new one in place of the old one. The old one stays until the new one is complete.</li>
+    <li><strong>Keep both</strong> gives the new one another name, such as <code>photo (2).jpg</code>.</li>
+    <li><strong>Skip</strong> leaves things as they are.</li>
+</ul>
+<p>A checkbox gives the same answer to the rest of the names.</p>
+
+<h2 id="undo">Undo</h2>
+<p><kbd>Ctrl</kbd> <kbd>Z</kbd> takes back the last copy, move, new folder, new name or trip to the trash, up to 50 steps, while the window is open. A copy that is undone goes to the trash. What was replaced or deleted permanently cannot be recovered.</p>
+
+<h2 id="trash">Trash</h2>
+<p><kbd>Delete</kbd> moves to the trash, the one of the system. In <strong>Trash</strong>, at the bottom of the side bar, the right button has <strong>Restore</strong>, <strong>Delete permanently</strong> and <strong>Empty the trash</strong>. <kbd>Shift</kbd> <kbd>Delete</kbd> deletes without the trash, and always asks. Most servers have no trash: Hórreo says so and asks before deleting for good.</p>
+
+<h2>Other actions</h2>
+<ul>
+    <li><strong>Rename</strong>, <kbd>F2</kbd>. Hórreo warns about names the system does not allow.</li>
+    <li><strong>Duplicate</strong>, <kbd>Ctrl</kbd> <kbd>D</kbd>, makes a copy in the same folder.</li>
+    <li><strong>Compress</strong> makes a <code>.zip</code> with the selected items.</li>
+    <li><strong>Open with</strong> lists the applications that open the file. On Windows it opens the dialog of the system.</li>
+    <li><strong>Open terminal here</strong>, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd>. On Linux, the <code>TERMINAL</code> variable chooses which one.</li>
+    <li><strong>Copy path</strong>, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>C</kbd>, and <strong>Properties</strong>, <kbd>Alt</kbd> <kbd>Enter</kbd>.</li>
+</ul>

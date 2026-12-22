@@ -1,0 +1,21 @@
+# Hórreo
+
+> Hórreo is a fast, native, open source file explorer for Linux and Windows. It has tabs, icon, list, column and gallery views, Quick look with the space bar, SMB shared folders, and copies that can be paused and undone. No account, no telemetry; the settings are a plain text file.
+
+Hórreo is written in Rust on gpui, the GPU accelerated UI framework of the Zed editor. A hórreo is the raised granary of Galicia. The command is `horreo`, without the accent. There is no version for macOS.
+
+## Website
+
+- [Home](https://horreo.tanis.codes/): features and screenshots.
+- [Download](https://horreo.tanis.codes/install.html): the Windows installer and portable zip, the Linux install script, the APT and DNF repositories, and the deb, rpm, Arch package, AppImage and tarball.
+
+## Documentation
+
+$docs
+
+## Project
+
+- [Source code on GitHub](https://github.com/tanisperez/horreo): the README covers building from source.
+- [Releases](https://github.com/tanisperez/horreo/releases): every download, with SHA-256 checksums.
+- [Issues](https://github.com/tanisperez/horreo/issues): bug reports and feature requests.
+- [Architecture](https://github.com/tanisperez/horreo/blob/main/docs/architecture.md): the crates and how a folder is read and a file is copied.

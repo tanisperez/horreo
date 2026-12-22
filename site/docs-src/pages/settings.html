@@ -1,0 +1,63 @@
+title: Settings
+description: Every setting of Hórreo, its default, and the settings.toml file.
+---
+<h1>Settings</h1>
+<p class="lead"><kbd>Ctrl</kbd> <kbd>,</kbd> opens the settings. Every change applies at once and is saved to <code>settings.toml</code>. <strong>Reset values</strong> restores the defaults and keeps the favorites and the servers.</p>
+
+<div class="shot">
+    <img class="light" src="../img/settings-light.webp" width="1800" height="1125" loading="lazy" alt="The Settings window: the mode, the three color themes and the language.">
+    <img class="dark" src="../img/settings-dark.webp" width="1800" height="1125" loading="lazy" alt="The Settings window: the mode, the three color themes and the language.">
+</div>
+
+<h2>Appearance</h2>
+<div class="table"><table>
+    <thead><tr><th>Setting</th><th>Default</th><th>What it does</th><th>Key in the file</th></tr></thead>
+    <tbody>
+        <tr><td>Mode</td><td>System</td><td>Light, dark, or the one of the system.</td><td><code>theme</code>: <code>system</code>, <code>light</code>, <code>dark</code></td></tr>
+        <tr><td>Color theme</td><td>Blue Moon</td><td>Blue Moon, Indigo or Graphite, each with a light and a dark mode.</td><td><code>color_theme</code>: <code>blue_moon</code>, <code>indigo</code>, <code>graphite</code></td></tr>
+        <tr><td>Language</td><td>Automatic</td><td>English, Spanish, Galician or Italian. Automatic is the one of the system, or English.</td><td><code>language</code>: <code>auto</code>, <code>en</code>, <code>es</code>, <code>gl</code>, <code>it</code></td></tr>
+        <tr><td>Font</td><td>Geist</td><td>The bundled font, or any installed on the system.</td><td><code>ui_font</code></td></tr>
+        <tr><td>Text size</td><td>13 px</td><td>From 11 to 16.</td><td><code>ui_font_size</code></td></tr>
+        <tr><td>Folders in the color of the theme</td><td>On</td><td>Off, they are blue in every theme.</td><td><code>themed_folders</code></td></tr>
+        <tr><td>Rounded window corners</td><td>On</td><td>Linux only.</td><td><code>rounded_corners</code></td></tr>
+    </tbody>
+</table></div>
+
+<h2>Views</h2>
+<div class="table"><table>
+    <thead><tr><th>Setting</th><th>Default</th><th>What it does</th><th>Key in the file</th></tr></thead>
+    <tbody>
+        <tr><td>View of new tabs</td><td>Icons</td><td>The last one chosen in the title bar.</td><td><code>view</code>: <code>icons</code>, <code>list</code>, <code>columns</code>, <code>gallery</code></td></tr>
+        <tr><td>Show hidden files</td><td>Off</td><td>Files whose name starts with a dot, or marked as hidden on Windows.</td><td><code>show_hidden</code></td></tr>
+        <tr><td>Ask before moving to the trash</td><td>Off</td><td>Deleting for good always asks.</td><td><code>confirm_trash</code></td></tr>
+    </tbody>
+</table></div>
+
+<h2>Side bar</h2>
+<p>Shows or hides the side bar (<code>show_sidebar</code>) and removes folders from the favorites (<code>favorites</code>).</p>
+
+<h2>Network</h2>
+<p>The servers of the side bar (<code>servers</code>, addresses without passwords). On Linux it also tells whether GVfs is installed.</p>
+
+<h2>System</h2>
+<p>The switches of <a href="file-manager.html">Hórreo as the file manager</a>, and the list of keyboard shortcuts. These changes belong to the system and are not in <code>settings.toml</code>.</p>
+
+<h2 id="about">About</h2>
+<div class="table"><table>
+    <thead><tr><th>Setting</th><th>Default</th><th>What it does</th><th>Key in the file</th></tr></thead>
+    <tbody>
+        <tr><td>Check when it opens</td><td>On</td><td>Looks for a new version. Only in copies that <a href="installation.html#updates">can update</a>.</td><td><code>check_updates</code></td></tr>
+        <tr><td>Show what's new after an update</td><td>On</td><td>Opens the notes of the version once.</td><td><code>show_whats_new</code></td></tr>
+    </tbody>
+</table></div>
+
+<h2>Only in the file</h2>
+<div class="table"><table>
+    <thead><tr><th>Key</th><th>Default</th><th>What it does</th></tr></thead>
+    <tbody>
+        <tr><td><code>sort</code></td><td><code>name</code></td><td>The order of new tabs: <code>name</code>, <code>modified</code>, <code>size</code> or <code>kind</code>, with a dash in front for the descending one. The sort menu changes it.</td></tr>
+        <tr><td><code>icon_size</code></td><td>68</td><td>The side of the icons, from 40 to 160. The slider of the status bar changes it.</td></tr>
+        <tr><td><code>log_level</code></td><td><code>info</code></td><td>How much the <a href="files-and-folders.html#log-file">log file</a> has: <code>off</code>, <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code> or <code>trace</code>.</td></tr>
+    </tbody>
+</table></div>
+<p>A wrong value counts as its default, and the rest of the file is still read.</p>

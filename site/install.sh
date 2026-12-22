@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install Hórreo for Linux from its GitHub releases, for the current user by default:
 #
-#   curl -fsSL https://raw.githubusercontent.com/tanisperez/horreo/main/packaging/linux/install.sh | bash
+#   curl -fsSL https://horreo.tanis.codes/install.sh | bash
 #
 # It downloads the release tarball, checks it against the release's SHA256SUMS and lays it out
 # under a prefix (~/.local by default): the binary, the desktop entry with an absolute Exec and
@@ -21,15 +21,15 @@ set -euo pipefail
 
 name=horreo
 app_id=codes.tanis.horreo
-script_url=https://raw.githubusercontent.com/tanisperez/horreo/main/packaging/linux/install.sh
+site=https://horreo.tanis.codes
 
 usage() {
     cat <<EOF
 Install Hórreo for Linux from its GitHub releases.
 
 Usage:
-  curl -fsSL $script_url | bash
-  curl -fsSL $script_url | bash -s -- [options]
+  curl -fsSL $site/install.sh | bash
+  curl -fsSL $site/install.sh | bash -s -- [options]
 
 Options:
   --version X.Y.Z  Install that release instead of the latest one
@@ -42,7 +42,7 @@ Options:
   -h, --help       Show this help
 
 Running it again updates horreo to the latest release. Your files are never touched.
-Documentation: https://github.com/tanisperez/horreo
+Documentation: $site/docs/installation.html#install-script
 EOF
 }
 

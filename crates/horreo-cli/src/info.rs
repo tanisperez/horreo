@@ -10,8 +10,8 @@ use telaio_app::cli;
 
 use crate::display_identity;
 
-/// Where `--help` sends people for more. There is no website yet, so it is the repository.
-pub const DOCS_URL: &str = "https://github.com/tanisperez/horreo";
+/// Where `--help` sends people for more.
+pub const DOCS_URL: &str = "https://horreo.tanis.codes/docs/command-line.html";
 
 const TAGLINE: &str = "A fast, native file explorer.";
 

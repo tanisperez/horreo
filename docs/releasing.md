@@ -36,6 +36,13 @@ GitHub release of the tag and publishes it with `latest.json`, which the in-app 
 If a platform fails, `gh workflow run release.yml -f tag=v0.1.0 -f allow_missing=true` publishes the
 other, and `-f platforms=windows-x86_64` adds the missing one later.
 
+## Website
+
+The `Website` workflow publishes `site/` to https://horreo.tanis.codes on every push to `main` that
+changes it. The `Release` workflow also starts it after a stable release: the download buttons point
+at the new files and the APT and DNF repositories get the new packages
+(`packaging/linux/README.md`).
+
 ## Packages
 
 | Asset | Content |

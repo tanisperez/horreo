@@ -1,0 +1,50 @@
+title: Shared folders
+description: Connecting to SMB shared folders of a NAS or another computer, and what Linux needs for it.
+---
+<h1>Shared folders</h1>
+<p class="lead">Hórreo opens the SMB shared folders of a NAS, of Windows or of Samba. Once connected, they work like any other folder.</p>
+
+<div class="shot">
+    <img class="light" src="../img/network-light.webp" width="1800" height="1125" loading="lazy" alt="The dialog Connect to a server, with the address, a registered user or a guest, and the option to save the password in the keyring.">
+    <img class="dark" src="../img/network-dark.webp" width="1800" height="1125" loading="lazy" alt="The dialog Connect to a server, with the address, a registered user or a guest, and the option to save the password in the keyring.">
+</div>
+
+<h2>Connecting</h2>
+<ol>
+    <li>Choose <strong>Connect to a server</strong> in the side bar.</li>
+    <li>Type the address, or pick a server from the list of the ones that announce themselves.</li>
+    <li>Choose <strong>Guest</strong>, or <strong>Registered user</strong> with the name and the password.</li>
+    <li>Press <strong>Connect</strong>.</li>
+</ol>
+<div class="table"><table>
+    <thead><tr><th>Address</th><th>What it opens</th></tr></thead>
+    <tbody>
+        <tr><td><code>nas.local</code></td><td>The list of shared folders of the server.</td></tr>
+        <tr><td><code>smb://nas.local/photos</code></td><td>The shared folder <code>photos</code>.</td></tr>
+        <tr><td><code>smb://nas.local/photos/2026</code></td><td>A folder inside it.</td></tr>
+        <tr><td><code>\\nas\photos</code></td><td>The same, written as in Windows.</td></tr>
+    </tbody>
+</table></div>
+<p>The server stays in the side bar unless <strong>Show in the side bar</strong> is unchecked.</p>
+
+<h2>Passwords</h2>
+<p>With <strong>Save the password in the system keyring</strong>, the password goes to the keyring of the desktop, or to Windows. Hórreo never writes it in its settings nor in its log.</p>
+
+<h2 id="gvfs">What Linux needs</h2>
+<p>Hórreo uses GVfs, with its SMB part. GNOME installs it by default and KDE does not. A new session may be needed after installing it.</p>
+<div class="table"><table>
+    <thead><tr><th>Distribution</th><th>Command</th></tr></thead>
+    <tbody>
+        <tr><td>Arch, CachyOS</td><td><code>sudo pacman -S gvfs gvfs-smb</code></td></tr>
+        <tr><td>Debian, Ubuntu</td><td><code>sudo apt install gvfs-backends gvfs-fuse</code></td></tr>
+        <tr><td>Fedora</td><td><code>sudo dnf install gvfs-smb gvfs-fuse</code></td></tr>
+    </tbody>
+</table></div>
+<p>Saving passwords also needs <code>secret-tool</code>, from the package <code>libsecret</code> (<code>libsecret-tools</code> on Debian and Ubuntu). <strong>Settings, Network</strong> tells whether GVfs is complete. Without it, Hórreo works with the local disks. Windows needs nothing.</p>
+
+<h2>Differences with a local folder</h2>
+<ul>
+    <li>Servers do not tell when a file changes. Hórreo reads the folder again when its window gets the focus. <kbd>F5</kbd> does it at any time.</li>
+    <li>Most servers have no trash, so deleting there asks to delete for good.</li>
+    <li>Files open directly from the server, without a copy in a temporary folder.</li>
+</ul>
