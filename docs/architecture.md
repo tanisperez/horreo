@@ -64,9 +64,24 @@ A password is never logged nor written in the settings.
 
 | System | What changes | Where |
 | --- | --- | --- |
-| Windows | Win+E and the Explorer button of the task bar | `HKCU\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}` |
+| Windows | Win+E | `DisabledHotkeys` of Explorer and a process started from `Run`, both in `HKCU` |
 | KDE | Meta+E | the global shortcuts service, over D-Bus (`org.kde.kglobalaccel`) |
 | Linux | the application that opens folders | `inode/directory` in `~/.config/mimeapps.list` |
 
 The three are of the user alone and need no administrator. KDE rewrites its shortcuts file, so Hórreo
 asks the service and never edits the file.
+
+### Win+E
+
+Until 2026 a command under `HKCU\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}`
+was enough. Windows 11 build 26200 ignores it, for the key and for the Explorer button of the task
+bar, so Hórreo does this instead:
+
+1. `DisabledHotkeys` gets an `E`, next to the letters the user had. Explorer reads it when the user
+   signs in, and leaves the key free.
+2. `horreo --shortcut-listener` starts with the session, registers Win+E and opens Hórreo each time.
+   It waits for the key without polling and uses about 12 MB.
+3. A lock in `%LOCALAPPDATA%\horreo` keeps it to one process, and tells the others that it runs.
+
+There is no keyboard hook: a hook reads every key, and security software may block it. The Explorer
+button of the task bar still opens Explorer.

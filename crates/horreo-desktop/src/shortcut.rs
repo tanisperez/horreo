@@ -20,6 +20,25 @@ pub fn set(on: bool) -> Result<(), DesktopError> {
     result
 }
 
+/// The option of the command line that runs [`listen`].
+pub const LISTENER: &str = "--shortcut-listener";
+
+/// Whether the last change needs the user to sign out and in again. Only on Windows.
+pub fn waits_for_sign_in() -> bool {
+    system::waits_for_sign_in()
+}
+
+/// Opens Hórreo each time Win+E is pressed, until [`stop_listener`]. Only on Windows, in a process
+/// of its own.
+pub fn listen() -> Result<(), DesktopError> {
+    system::listen()
+}
+
+/// Ends the process that listens, so the installer can replace the program.
+pub fn stop_listener() {
+    system::stop_listener();
+}
+
 /// KDE keeps its global shortcuts in a service. It is asked over D-Bus, never through its file:
 /// the service rewrites the file and would undo the change. It applies at once and saves it.
 #[cfg(target_os = "linux")]
@@ -73,6 +92,16 @@ mod system {
             }
         }
     }
+
+    pub fn waits_for_sign_in() -> bool {
+        false
+    }
+
+    pub fn listen() -> Result<(), DesktopError> {
+        Err(DesktopError::Unsupported)
+    }
+
+    pub fn stop_listener() {}
 
     fn is_kde() -> bool {
         std::env::var("XDG_CURRENT_DESKTOP")
@@ -163,25 +192,55 @@ mod system {
     }
 }
 
-/// Explorer opens a new window through a class of the registry. A command for it in the user's
-/// own classes wins over the system's, for Win+E and for the Explorer button of the task bar.
+/// Explorer has Win+E and since the 2026 updates of Windows 11 no setting of the registry gives it
+/// to another program. So Explorer is told to leave the key alone (`DisabledHotkeys`), which it
+/// reads when the user signs in, and a process of Hórreo without a window, started with the
+/// session, takes it: [`listen`].
 #[cfg(windows)]
 mod system {
+    use std::fs::{self, File, TryLockError};
+    use std::os::windows::process::CommandExt as _;
+    use std::path::PathBuf;
+    use std::process::{Command, Stdio};
+    use std::time::Duration;
+
     use winreg::RegKey;
-    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE};
+    use winsafe::prelude::*;
+    use winsafe::{self as w, co};
 
     use super::*;
 
-    /// The class of "This PC, new window". The Windows installer writes the same key.
-    const CLASS: &str = r"Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
-    const COMMAND: &str = r"shell\opennewwindow\command";
+    /// The programs that start with the session.
+    const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    /// What the user turned off among them in the Task Manager or in the settings of Windows.
+    const APPROVED: &str =
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    /// Our value in both. The Windows installer reads it.
+    const RUN_VALUE: &str = "HorreoShortcut";
+    const EXPLORER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+    /// The letters Explorer does not take with the Windows key.
+    const DISABLED: &str = "DisabledHotkeys";
+
+    const HOTKEY_ID: i32 = 1;
+    /// `winbase.h`: without a console, so the process does not start itself again to lose it.
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    /// How long the listener may take to start or to end.
+    const ATTEMPTS: u32 = 20;
+    const PAUSE: Duration = Duration::from_millis(100);
 
     pub fn state() -> State {
-        let command: Option<String> = RegKey::predef(HKEY_CURRENT_USER)
-            .open_subkey_with_flags(format!("{CLASS}\\{COMMAND}"), KEY_READ)
-            .and_then(|key| key.get_value(""))
+        let user = RegKey::predef(HKEY_CURRENT_USER);
+        let command: Option<String> = user
+            .open_subkey_with_flags(RUN, KEY_READ)
+            .and_then(|key| key.get_value(RUN_VALUE))
             .ok();
-        match command.is_some_and(|command| command.to_lowercase().contains("horreo.exe")) {
+        // An odd first byte means turned off.
+        let turned_off = user
+            .open_subkey_with_flags(APPROVED, KEY_READ)
+            .and_then(|key| key.get_raw_value(RUN_VALUE))
+            .is_ok_and(|value| value.bytes.first().is_some_and(|byte| byte % 2 == 1));
+        match command.is_some() && !turned_off {
             true => State::On,
             false => State::Off,
         }
@@ -189,16 +248,159 @@ mod system {
 
     pub fn set(on: bool) -> Result<(), DesktopError> {
         let user = RegKey::predef(HKEY_CURRENT_USER);
+        let (run, _) = user.create_subkey(RUN)?;
+        let (explorer, _) = user.create_subkey(EXPLORER)?;
+        let disabled: String = explorer.get_value(DISABLED).unwrap_or_default();
         if on {
-            let (key, _) = user.create_subkey(format!("{CLASS}\\{COMMAND}"))?;
-            key.set_value("", &format!("\"{}\"", std::env::current_exe()?.display()))?;
-            // Empty: otherwise the system's own handler goes before the command.
-            key.set_value("DelegateExecute", &"")?;
-        } else if state() == State::On {
-            user.delete_subkey_all(CLASS)?;
+            let exe = std::env::current_exe()?;
+            run.set_value(RUN_VALUE, &format!("\"{}\" {LISTENER}", exe.display()))?;
+            if let Ok(approved) = user.open_subkey_with_flags(APPROVED, KEY_SET_VALUE) {
+                let _ = approved.delete_value(RUN_VALUE);
+            }
+            explorer.set_value(DISABLED, &with_key(&disabled))?;
+            start_listener()
+        } else {
+            // Never touch the keys of Explorer when they are not ours.
+            if run.get_raw_value(RUN_VALUE).is_ok() {
+                run.delete_value(RUN_VALUE)?;
+                match without_key(&disabled) {
+                    keys if keys.is_empty() => {
+                        let _ = explorer.delete_value(DISABLED);
+                    }
+                    keys => explorer.set_value(DISABLED, &keys)?,
+                }
+            }
+            stop_listener();
+            Ok(())
+        }
+    }
+
+    pub fn waits_for_sign_in() -> bool {
+        match state() {
+            State::On => !is_listening(),
+            // Nobody has the key: Explorer takes it back when the user signs in.
+            _ => {
+                let free = take_key().is_ok();
+                if free {
+                    let _ = w::HWND::NULL.UnregisterHotKey(HOTKEY_ID);
+                }
+                free
+            }
+        }
+    }
+
+    fn take_key() -> w::SysResult<()> {
+        // Without repetition: holding the keys down opens one window.
+        w::HWND::NULL.RegisterHotKey(HOTKEY_ID, co::MOD::WIN | co::MOD::NOREPEAT, co::VK::CHAR_E)
+    }
+
+    /// The lock says that the listener runs, and the other file which process it is.
+    fn files() -> std::io::Result<(PathBuf, PathBuf)> {
+        let folder = dirs::data_local_dir()
+            .ok_or(std::io::ErrorKind::NotFound)?
+            .join("horreo");
+        fs::create_dir_all(&folder)?;
+        Ok((folder.join("shortcut.lock"), folder.join("shortcut.pid")))
+    }
+
+    fn is_listening() -> bool {
+        files()
+            .and_then(|(lock, _)| File::create(lock))
+            .is_ok_and(|lock| matches!(lock.try_lock(), Err(TryLockError::WouldBlock)))
+    }
+
+    fn start_listener() -> Result<(), DesktopError> {
+        if is_listening() {
+            return Ok(());
+        }
+        spawn(&[LISTENER])?;
+        // It ends by itself while Explorer has the key: until the user signs in again.
+        for _ in 0..ATTEMPTS {
+            if is_listening() {
+                break;
+            }
+            std::thread::sleep(PAUSE);
         }
         Ok(())
     }
+
+    pub fn stop_listener() {
+        // The number is only right while the lock is taken: Windows uses it again.
+        if !is_listening() {
+            return;
+        }
+        let process = files()
+            .and_then(|(_, process)| fs::read_to_string(process))
+            .ok()
+            .and_then(|process| process.trim().parse().ok());
+        if let Some(process) = process {
+            // It keeps nothing that could be lost.
+            let ended = w::HPROCESS::OpenProcess(co::PROCESS::TERMINATE, false, process)
+                .and_then(|process| process.TerminateProcess(0));
+            if let Err(error) = ended {
+                log::warn!("the listener of Win+E did not stop: {error}");
+                return;
+            }
+        }
+        for _ in 0..ATTEMPTS {
+            if !is_listening() {
+                break;
+            }
+            std::thread::sleep(PAUSE);
+        }
+    }
+
+    pub fn listen() -> Result<(), DesktopError> {
+        let (lock, process) = files()?;
+        let lock = File::create(lock)?;
+        // Another one is already listening.
+        if lock.try_lock().is_err() {
+            return Ok(());
+        }
+        take_key().map_err(|_| DesktopError::Ignored)?;
+        fs::write(process, std::process::id().to_string())?;
+        let mut message = w::MSG::default();
+        while w::GetMessage(&mut message, None, 0, 0).is_ok_and(|go_on| go_on) {
+            if message.message == co::WM::HOTKEY {
+                // The key was pressed here, so only this process may put a window in front. It
+                // lets the new one do it.
+                let _ = w::AllowSetForegroundWindow(None);
+                let _ = spawn(&[]);
+            }
+        }
+        Ok(())
+    }
+
+    /// Starts Hórreo in the home folder, never in its own one: it could not be uninstalled.
+    fn spawn(arguments: &[&str]) -> std::io::Result<()> {
+        let mut command = Command::new(std::env::current_exe()?);
+        if let Some(home) = dirs::home_dir() {
+            command.current_dir(home);
+        }
+        command
+            .args(arguments)
+            .creation_flags(DETACHED_PROCESS)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map(drop)
+    }
+}
+
+/// `DisabledHotkeys` with E, keeping the letters of the user.
+#[cfg(any(windows, test))]
+fn with_key(keys: &str) -> String {
+    match keys.contains(['E', 'e']) {
+        true => keys.to_string(),
+        false => format!("{keys}E"),
+    }
+}
+
+/// `DisabledHotkeys` without E.
+#[cfg(any(windows, test))]
+fn without_key(keys: &str) -> String {
+    keys.replace(['E', 'e'], "")
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -211,5 +413,29 @@ mod system {
 
     pub fn set(_on: bool) -> Result<(), DesktopError> {
         Err(DesktopError::Unsupported)
+    }
+
+    pub fn waits_for_sign_in() -> bool {
+        false
+    }
+
+    pub fn listen() -> Result<(), DesktopError> {
+        Err(DesktopError::Unsupported)
+    }
+
+    pub fn stop_listener() {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_other_keys_of_the_user_stay() {
+        assert_eq!(with_key(""), "E");
+        assert_eq!(with_key("SV"), "SVE");
+        assert_eq!(with_key("SEV"), "SEV");
+        assert_eq!(without_key("SVE"), "SV");
+        assert_eq!(without_key("E"), "");
     }
 }

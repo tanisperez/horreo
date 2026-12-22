@@ -54,6 +54,9 @@ impl FileManager {
         }
         println!("{}", line(SHORTCUT, shortcut::state()));
         println!("{}", line("folders", folders::state()));
+        if shortcut::waits_for_sign_in() {
+            println!("{SHORTCUT} changes the next time you sign in to Windows");
+        }
         code
     }
 }

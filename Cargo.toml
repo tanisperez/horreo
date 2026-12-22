@@ -48,6 +48,8 @@ tempfile = "3"
 zbus = "5.19"
 # The registry through a safe API, as in ted and Vano.
 winreg = "0.56"
+# Win+E: the hot key and its messages through a safe API.
+winsafe = { version = "0.0.29", features = ["user"] }
 
 [workspace.lints.clippy]
 all = "warn"

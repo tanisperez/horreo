@@ -40,6 +40,8 @@ pub struct SettingsPage {
     selects: Option<Selects>,
     /// Win+E or Meta+E, and the application of the folders. `None` until the system answers.
     shortcut: Option<State>,
+    /// The shortcut changes when the user signs in again, on Windows.
+    shortcut_waits: bool,
     folders: Option<State>,
 }
 
@@ -172,11 +174,18 @@ impl AppView {
     }
 
     fn read_integrations(&mut self, cx: &mut Context<Self>) {
-        let read = cx.background_spawn(async { (shortcut::state(), folders::state()) });
+        let read = cx.background_spawn(async {
+            (
+                shortcut::state(),
+                shortcut::waits_for_sign_in(),
+                folders::state(),
+            )
+        });
         cx.spawn(async move |this, cx| {
-            let (shortcut, folders) = read.await;
+            let (shortcut, waits, folders) = read.await;
             let _ = this.update(cx, |view, cx| {
                 view.settings_page.shortcut = Some(shortcut);
+                view.settings_page.shortcut_waits = waits;
                 view.settings_page.folders = Some(folders);
                 cx.notify();
             });
@@ -508,7 +517,10 @@ impl AppView {
                     true => t!("settings.system.win_e"),
                     false => t!("settings.system.meta_e"),
                 },
-                t!("settings.system.shortcut_detail"),
+                match page.shortcut_waits {
+                    true => t!("settings.system.shortcut_waits"),
+                    false => t!("settings.system.shortcut_detail"),
+                },
             ),
             (
                 Integration::Folders,

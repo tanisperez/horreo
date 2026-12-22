@@ -48,7 +48,7 @@ DefaultDirName={localappdata}\Programs\Horreo
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; Explorer reads its menus and Win+E again.
+; Explorer reads its menus again.
 ChangesAssociations=yes
 ; The PATH task changes the user environment: tell running programs (new terminals) about it.
 ChangesEnvironment=yes
@@ -75,6 +75,9 @@ Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 english.WinE=Open Hórreo with Win+E instead of File Explorer
 spanish.WinE=Abrir Hórreo con Win+E en lugar del Explorador de archivos
 italian.WinE=Aprire Hórreo con Win+E al posto di Esplora file
+english.SignInAgain=Sign out of Windows and in again to apply the change of Win+E.
+spanish.SignInAgain=Cierre la sesión de Windows y vuelva a entrar para aplicar el cambio de Win+E.
+italian.SignInAgain=Uscire da Windows e accedere di nuovo per applicare la modifica di Win+E.
 english.AddToPath=Add horreo to the PATH (run "horreo folder" or "horreo ." from a terminal)
 spanish.AddToPath=Añadir horreo al PATH (ejecutar "horreo carpeta" o "horreo ." desde una terminal)
 italian.AddToPath=Aggiungere horreo al PATH (eseguire "horreo cartella" o "horreo ." da un terminale)
@@ -131,39 +134,41 @@ Filename: "{app}\{#AppExe}"; Flags: nowait; Check: RelaunchRequested
 const
   EnvironmentKey = 'Environment';
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{#AppGuid}}_is1';
-  { The class Explorer runs for Win+E. A command in the user's own classes goes before the
-    system's. Settings, System of the app writes the same key (horreo-desktop/src/shortcut.rs). }
-  WinEClass = 'Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}';
-  WinECommand = '\shell\opennewwindow\command';
+  { The process that opens Hórreo with Win+E starts with the session. The app writes the value and
+    the rest of the change (horreo-desktop/src/shortcut.rs): here it is only asked to. }
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  WinEValue = 'HorreoShortcut';
 
 var
-  Upgrade, TasksShown: Boolean;
+  Upgrade, TasksShown, WinEChanged: Boolean;
 
 function RelaunchRequested: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
 end;
 
-{ Whether Win+E opens Hórreo now, and not another file manager. }
+{ Whether Win+E opens Hórreo now. }
 function WinEIsOurs: Boolean;
-var
-  Command: string;
 begin
-  Result := RegQueryStringValue(HKEY_CURRENT_USER, WinEClass + WinECommand, '', Command)
-    and (Pos('{#AppExe}', Lowercase(Command)) > 0);
+  Result := RegValueExists(HKEY_CURRENT_USER, RunKey, WinEValue);
+end;
+
+{ Runs the installed Hórreo without a window. }
+procedure RunHorreo(Option: string; Wait: TExecWait);
+var
+  Code: Integer;
+begin
+  if FileExists(ExpandConstant('{app}\{#AppExe}')) then
+    Exec(ExpandConstant('{app}\{#AppExe}'), Option, '', SW_HIDE, Wait, Code);
 end;
 
 procedure SetWinE(Enable: Boolean);
 begin
+  WinEChanged := Enable <> WinEIsOurs;
   if Enable then
-  begin
-    RegWriteStringValue(HKEY_CURRENT_USER, WinEClass + WinECommand, '',
-      '"' + ExpandConstant('{app}\{#AppExe}') + '"');
-    { Empty: otherwise the system's own handler goes before the command. }
-    RegWriteStringValue(HKEY_CURRENT_USER, WinEClass + WinECommand, 'DelegateExecute', '');
-  end
+    RunHorreo('--file-manager=on', ewWaitUntilTerminated)
   else if WinEIsOurs then
-    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, WinEClass);
+    RunHorreo('--file-manager=off', ewWaitUntilTerminated);
 end;
 
 function InitializeSetup: Boolean;
@@ -175,6 +180,14 @@ end;
 { An upgrade shows Win+E as it is now: it may have changed in Settings since the last install. }
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if (CurPageID = wpFinished) and WinEChanged then
+  begin
+    WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10
+      + CustomMessage('SignInAgain');
+    { The label does not grow by itself: room for a blank line and two of text. }
+    WizardForm.FinishedLabel.Height := WizardForm.FinishedLabel.Height + ScaleY(48);
+    WizardForm.RunList.Top := WizardForm.RunList.Top + ScaleY(48);
+  end;
   if (CurPageID <> wpSelectTasks) or TasksShown then
     exit;
   TasksShown := True;
@@ -187,11 +200,22 @@ begin
   end;
 end;
 
+{ The process of Win+E has the program open. }
+function PrepareToInstall(var NeedsRestart: Boolean): string;
+begin
+  RunHorreo('--shortcut-listener=stop', ewWaitUntilTerminated);
+  Result := '';
+end;
+
 { A silent upgrade, as the in-app updater runs it, leaves Win+E as it is. }
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and not (Upgrade and WizardSilent) then
-    SetWinE(WizardIsTaskSelected('wine'));
+  if CurStep <> ssPostInstall then
+    exit;
+  if not (Upgrade and WizardSilent) then
+    SetWinE(WizardIsTaskSelected('wine'))
+  else if WinEIsOurs then
+    RunHorreo('--shortcut-listener', ewNoWait);
 end;
 
 { Whether Dir is missing from the user PATH, compared without case and trailing backslash. }
@@ -237,10 +261,9 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
-  if CurUninstallStep = usPostUninstall then
-  begin
-    RemovePath(ExpandConstant('{app}'));
-    { Also when it was turned on in Settings. }
+  { While the program is still there. Also when it was turned on in Settings. }
+  if CurUninstallStep = usUninstall then
     SetWinE(False);
-  end;
+  if CurUninstallStep = usPostUninstall then
+    RemovePath(ExpandConstant('{app}'));
 end;

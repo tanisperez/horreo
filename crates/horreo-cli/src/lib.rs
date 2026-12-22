@@ -1,12 +1,13 @@
 //! The command line of Hórreo: the commands that run in the terminal and exit instead of opening
 //! the window. No `gpui`, so everything is unit tested without a window.
 //!
-//! [`start`] reads every argument: `-h`/`--help`, `-V`/`--version` and `--file-manager=...` run
-//! and exit, an unknown option is a usage error, and everything else is something to open (after
+//! [`start`] reads every argument: `-h`/`--help`, `-V`/`--version`, `--file-manager=...` and
+//! `--shortcut-listener` run and exit, an unknown option is a usage error, and everything else is something to open (after
 //! `--`, even what starts with a dash).
 
 pub mod file_manager;
 pub mod info;
+pub mod listener;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -17,6 +18,7 @@ use telaio_app::AppIdentity;
 
 pub use file_manager::FileManager;
 pub use info::Info;
+pub use listener::Listener;
 
 /// Who Hórreo is, for every piece of `telaio-app`: the name, the lowercase name of folders and
 /// files, the application id (the same as `codes.tanis.horreo.desktop` and the shortcut of the
@@ -71,6 +73,9 @@ pub enum Command {
     Info(Info),
     /// `--file-manager=on|off|status`.
     FileManager(FileManager),
+    /// `--shortcut-listener` and `--shortcut-listener=stop`, not in the help: Hórreo and the
+    /// Windows installer run them.
+    Listener(Listener),
     /// An option Hórreo does not know: a usage error.
     Unknown(String),
 }
@@ -84,6 +89,9 @@ impl Command {
         if let Some(file_manager) = FileManager::parse(arg) {
             return Some(Command::FileManager(file_manager));
         }
+        if let Some(listener) = Listener::parse(arg) {
+            return Some(Command::Listener(listener));
+        }
         // A lone `-` is a file name, as for most tools.
         (arg.starts_with('-') && arg != "-").then(|| Command::Unknown(arg.to_string()))
     }
@@ -93,6 +101,7 @@ impl Command {
         let code = match self {
             Command::Info(info) => info.run(),
             Command::FileManager(file_manager) => file_manager.run(),
+            Command::Listener(listener) => listener.run(),
             Command::Unknown(option) => {
                 let _ = std::io::stderr().write_all(unknown_option(&option).as_bytes());
                 telaio_app::cli::EXIT_USAGE

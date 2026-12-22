@@ -61,7 +61,10 @@ It only takes it over when asked, in any of these places:
 
 On Linux the terminal command also makes Hórreo the application that opens folders. Uninstalling
 with the Windows installer or the install script gives everything back. Before removing a `.deb`,
-`.rpm` or Arch package, run `horreo --file-manager=off`.
+`.rpm` or Arch package, or the portable executable, run `horreo --file-manager=off`.
+
+On Windows the change applies after signing out and in again. While it is on, a small process of
+Hórreo without a window starts with the session to receive the key.
 
 ## Keys
 
