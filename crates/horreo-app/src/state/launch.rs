@@ -18,6 +18,16 @@ pub enum Target {
     Share(SmbAddress),
 }
 
+#[cfg(windows)]
+impl Target {
+    pub fn folder(&self) -> Option<PathBuf> {
+        match self {
+            Target::Place(place) => place.folder().map(Path::to_path_buf),
+            Target::Show(_) | Target::Share(_) => None,
+        }
+    }
+}
+
 /// Reads each argument, with relative paths from `current`. What does not exist is still a folder:
 /// its tab says so.
 pub fn targets(arguments: &[OsString], current: &Path) -> Vec<Target> {
@@ -48,6 +58,28 @@ fn target(argument: &OsString, current: &Path) -> Target {
     match path.is_file() {
         true => Target::Show(path),
         false => Target::Place(Place::Folder(path)),
+    }
+}
+
+/// What Windows opens for another application: the path of a folder, or a place of its own such as
+/// `::{GUID}`, returned as the error when Hórreo has nothing like it.
+#[cfg(windows)]
+pub fn from_windows(arguments: &[OsString]) -> Result<Target, String> {
+    const THIS_PC: &str = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
+    const RECYCLE_BIN: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
+    let home = || Target::Place(Place::Folder(dirs::home_dir().unwrap_or_default()));
+    let Some(argument) = arguments.first() else {
+        return Ok(home());
+    };
+    if Path::new(argument).is_absolute() {
+        return Ok(target(argument, Path::new("")));
+    }
+    let text = argument.to_string_lossy();
+    // The dot of the command in the registry.
+    match text.strip_suffix(r"\.").unwrap_or(&text) {
+        place if place.eq_ignore_ascii_case(THIS_PC) => Ok(home()),
+        place if place.eq_ignore_ascii_case(RECYCLE_BIN) => Ok(Target::Place(Place::Trash)),
+        place => Err(place.to_string()),
     }
 }
 
@@ -122,5 +154,25 @@ mod tests {
     fn a_share_connects_and_a_server_lists() {
         assert!(matches!(one("smb://nas/photos"), Target::Share(_)));
         assert!(matches!(one("SMB://nas"), Target::Place(Place::Server(_))));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn windows_opens_folders_disks_and_its_own_places() {
+        let open = |text: &str| from_windows(&[text.into()]);
+        let folder = |path: &str| Ok(Target::Place(Place::Folder(path.into())));
+        assert_eq!(open(r"C:\Users\Ana\."), folder(r"C:\Users\Ana"));
+        assert_eq!(open(r"C:\\."), folder(r"C:\"));
+        assert_eq!(open(r"\\nas\photos\."), folder(r"\\nas\photos"));
+        assert_eq!(
+            open(r"::{645FF040-5081-101B-9F08-00AA002F954E}\."),
+            Ok(Target::Place(Place::Trash))
+        );
+        let panel = "::{26EE0668-A00A-44D7-9371-BEB064C98683}";
+        assert_eq!(open(&format!(r"{panel}\.")), Err(panel.to_string()));
     }
 }

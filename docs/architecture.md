@@ -65,10 +65,11 @@ A password is never logged nor written in the settings.
 | System | What changes | Where |
 | --- | --- | --- |
 | Windows | Win+E | `DisabledHotkeys` of Explorer and a process started from `Run`, both in `HKCU` |
+| Windows | the folders other applications open | `Folder\shell\open` and `explore` in `HKCU\Software\Classes` |
 | KDE | Meta+E | the global shortcuts service, over D-Bus (`org.kde.kglobalaccel`) |
 | Linux | the application that opens folders | `inode/directory` in `~/.config/mimeapps.list` |
 
-The three are of the user alone and need no administrator. KDE rewrites its shortcuts file, so Hórreo
+All of it is of the user alone and need no administrator. KDE rewrites its shortcuts file, so Hórreo
 asks the service and never edits the file.
 
 ### Win+E
@@ -85,3 +86,24 @@ bar, so Hórreo does this instead:
 
 There is no keyboard hook: a hook reads every key, and security software may block it. The Explorer
 button of the task bar still opens Explorer.
+
+### The folders of other applications on Windows
+
+An application opens a folder with the command `horreo --from-windows "C:\Users\ana\."`. The dot is
+there because the path of a disk ends in a backslash, which would escape the closing quote.
+
+"Show in folder" needs more. For example, a browser shows `photo.jpg` of Downloads:
+
+1. The browser calls `SHOpenFolderAndSelectItems`. Windows runs the command with the folder alone.
+2. Hórreo opens its window at once. A thread registers another one, never shown, in
+   `IShellWindows` for 5 seconds (`telaio_app::shell_window`).
+3. Windows finds that window and asks it to select `photo.jpg`.
+4. Hórreo selects the file and scrolls to it.
+
+Without step 2 the browser would wait for 20 seconds. The folder is registered under two identifiers
+when it is inside the user's folder, because Windows has one from the disk and another from the user,
+and each application asks with one of them.
+
+This PC opens the home folder and the recycle bin opens the trash. The other places of Windows, such
+as the Control Panel, go back to Explorer. An application that runs `explorer.exe` by itself still
+opens Explorer.

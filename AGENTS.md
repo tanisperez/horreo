@@ -23,11 +23,12 @@ read the live page before changing it or writing UI, never a local copy.
   drawings of a granary.
 - Shared folders on Linux go through **GVfs only**, not KIO. It is optional. Files of a share are
   never copied to a temporary folder. On Windows they are native UNC paths.
-- Hórreo takes over **Win+E and Meta+E (KDE)** only when asked: the Windows installer, `install.sh`,
+- Hórreo takes over **Win+E, Meta+E (KDE) and the folders other applications open** only when
+  asked: the Windows installer, `install.sh`,
   Settings or `--file-manager=on`. Uninstalling gives them back. Windows 11 no longer lets the
   registry change Win+E: a process without a window takes it (`docs/architecture.md`).
 - English, Spanish, Galician and Italian.
-- `gpui-kit` stays at 1.0.0, the version of telaio v0.56.0. `cargo tree -d --depth 0 | grep gpui`
+- `gpui-kit` stays at 1.0.0, the version of telaio v0.57.0. `cargo tree -d --depth 0 | grep gpui`
   prints nothing.
 
 ## Pending decisions (ask before choosing)

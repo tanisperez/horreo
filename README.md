@@ -49,21 +49,21 @@ Shared folders need GVfs with its SMB part, which GNOME installs by default and 
 The installer needs no administrator rights. The packages are not signed yet, so SmartScreen shows
 a warning the first time. The portable zip has nothing to install.
 
-### Win+E and Meta+E
+### As the file manager of the system
 
 Hórreo can open with the shortcut of the system's file manager, Win+E on Windows and Meta+E on KDE.
 It only takes it over when asked, in any of these places:
 
-- the Windows installer, with the option "Open Hórreo with Win+E instead of File Explorer";
+- the Windows installer, with the option "Use Hórreo as the file manager";
 - the Linux install script, which asks on KDE, or takes it with `--file-manager`;
 - Settings, System;
 - a terminal, with `horreo --file-manager=on` (`off` gives it back, `status` shows how it is).
 
-On Linux the terminal command also makes Hórreo the application that opens folders. Uninstalling
+It also opens the folders of other applications, "Show in folder" included. Uninstalling
 with the Windows installer or the install script gives everything back. Before removing a `.deb`,
 `.rpm` or Arch package, or the portable executable, run `horreo --file-manager=off`.
 
-On Windows the change applies after signing out and in again. While it is on, a small process of
+On Windows the change of Win+E applies after signing out and in again. While it is on, a small process of
 Hórreo without a window starts with the session to receive the key.
 
 ## Keys

@@ -2,7 +2,7 @@
 //! asked for in Settings, the command line or the Windows installer, and can be taken back:
 //!
 //! - [`shortcut`]: Win+E on Windows, Meta+E on KDE.
-//! - [`folders`]: which application opens a folder on Linux.
+//! - [`folders`]: which application opens a folder.
 //! - [`eject`]: removable disks.
 //! - [`clipboard`]: the files copied here and in the other file managers.
 //! - [`open`]: other applications, and a terminal in a folder.

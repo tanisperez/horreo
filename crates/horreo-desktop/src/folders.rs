@@ -1,19 +1,116 @@
 //! Which application opens a folder when another one asks: the MIME associations of Linux
-//! (`mimeapps.list`). Windows leaves folders to Explorer.
+//! (`mimeapps.list`) and the command of folders in the registry of Windows.
+//!
+//! On Windows, "Show in folder" opens the folder with that command too, and only then says which
+//! file to select: [`asked_files`] receives it.
 
 use crate::{DesktopError, State};
 
 #[cfg(target_os = "linux")]
 pub use linux::{set, state};
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+pub use windows::{Asked, asked_files, open_in_explorer, set, state};
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn state() -> State {
     State::Unsupported
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn set(_on: bool) -> Result<(), DesktopError> {
     Err(DesktopError::Unsupported)
+}
+
+/// The option that Windows adds to the folder it opens.
+pub const FROM_WINDOWS: &str = "--from-windows";
+
+#[cfg(windows)]
+mod windows {
+    use std::io;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::time::Duration;
+
+    use telaio_app::shell_window;
+    pub use telaio_app::shell_window::Asked;
+    use winreg::RegKey;
+    use winreg::enums::HKEY_CURRENT_USER;
+
+    use super::*;
+
+    /// The class of everything that opens as a folder: folders, disks and the places of Windows.
+    const CLASS: &str = r"Software\Classes\Folder\shell";
+    const VERBS: [&str; 2] = ["open", "explore"];
+    /// Empty, it leaves the one of Explorer without effect.
+    const DELEGATE: &str = "DelegateExecute";
+    /// How long another application may take to say which file it wants.
+    const WAIT: Duration = Duration::from_secs(5);
+
+    fn key(verb: &str) -> String {
+        format!(r"{CLASS}\{verb}\command")
+    }
+
+    /// What Windows runs. The path of a disk ends in a backslash, which would escape the closing
+    /// quote: the dot after it makes it safe.
+    fn command(exe: &Path) -> String {
+        format!(r#""{}" {FROM_WINDOWS} "%1\.""#, exe.display())
+    }
+
+    fn is_ours(user: &RegKey, verb: &str) -> bool {
+        user.open_subkey(key(verb))
+            .and_then(|key| key.get_value::<String, _>(""))
+            .is_ok_and(|command| command.contains(FROM_WINDOWS))
+    }
+
+    pub fn state() -> State {
+        let user = RegKey::predef(HKEY_CURRENT_USER);
+        match VERBS.iter().all(|verb| is_ours(&user, verb)) {
+            true => State::On,
+            false => State::Off,
+        }
+    }
+
+    pub fn set(on: bool) -> Result<(), DesktopError> {
+        let user = RegKey::predef(HKEY_CURRENT_USER);
+        if on {
+            let command = command(&std::env::current_exe()?);
+            for verb in VERBS {
+                let (key, _) = user.create_subkey(key(verb))?;
+                key.set_value(DELEGATE, &"")?;
+                key.set_value("", &command)?;
+            }
+        } else {
+            // Without the key of the user, the one of Explorer is back.
+            for verb in VERBS.iter().filter(|verb| is_ours(&user, verb)) {
+                user.delete_subkey_all(format!(r"{CLASS}\{verb}"))?;
+            }
+        }
+        log::info!("folders open with Hórreo: {on}");
+        Ok(())
+    }
+
+    /// The files that the application that opened `folder` wants to show, as it asks for them.
+    pub fn asked_files(folder: PathBuf) -> async_channel::Receiver<Asked> {
+        let (send, receive) = async_channel::unbounded();
+        std::thread::spawn(move || {
+            let answered = shell_window::answer(&folder, WAIT, move |asked| {
+                let _ = send.try_send(asked);
+            });
+            if let Err(error) = answered {
+                log::warn!("Windows cannot ask for a file of this window: {error}");
+            }
+        });
+        receive
+    }
+
+    /// Opens a place of Windows that is not a folder, such as `::{GUID}`.
+    pub fn open_in_explorer(place: &str) -> io::Result<()> {
+        Command::new("explorer.exe")
+            .arg(format!("shell:{place}"))
+            .spawn()
+            .map(|_| ())
+    }
 }
 
 #[cfg(target_os = "linux")]

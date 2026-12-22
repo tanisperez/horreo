@@ -14,6 +14,7 @@ use std::io::Write;
 use std::process::ExitCode;
 use std::sync::LazyLock;
 
+use horreo_desktop::folders::FROM_WINDOWS;
 use telaio_app::AppIdentity;
 
 pub use file_manager::FileManager;
@@ -116,19 +117,28 @@ fn unknown_option(option: &str) -> String {
     format!("error: unknown option '{option}'\nRun 'horreo --help' to see the options.\n")
 }
 
+/// What the app opens.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Opening {
+    /// Paths or addresses, in order (none for the home folder).
+    pub targets: Vec<OsString>,
+    /// Windows opens the folder for another application, which may then ask to select a file.
+    pub from_windows: bool,
+}
+
 /// What the command line asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Launch {
     /// Print something and exit.
     Command(Command),
-    /// Open the window with these paths or addresses, in order (none for the home folder).
-    Open(Vec<OsString>),
+    /// Open the window.
+    Open(Opening),
 }
 
 /// Reads the arguments (without the program name). The first command found wins; `--` ends the
 /// options, so `horreo -- -photos` opens a folder named `-photos`.
 pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Launch {
-    let mut targets = Vec::new();
+    let mut opening = Opening::default();
     let mut options = true;
     for arg in args {
         if options {
@@ -136,20 +146,26 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Launch {
                 options = false;
                 continue;
             }
+            if cfg!(windows) && arg == FROM_WINDOWS {
+                // What follows is a path, whatever it starts with.
+                opening.from_windows = true;
+                options = false;
+                continue;
+            }
             if let Some(command) = arg.to_str().and_then(Command::parse) {
                 return Launch::Command(command);
             }
         }
-        targets.push(arg);
+        opening.targets.push(arg);
     }
-    Launch::Open(targets)
+    Launch::Open(opening)
 }
 
 /// Handles the command line before anything else is set up: runs a command and returns its exit
 /// code as the error, or returns what the app opens.
-pub fn start(args: impl IntoIterator<Item = OsString>) -> Result<Vec<OsString>, ExitCode> {
+pub fn start(args: impl IntoIterator<Item = OsString>) -> Result<Opening, ExitCode> {
     match parse_args(args) {
-        Launch::Open(targets) => Ok(targets),
+        Launch::Open(opening) => Ok(opening),
         Launch::Command(command) => Err(command.run()),
     }
 }
@@ -160,6 +176,13 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<OsString> {
         list.iter().map(OsString::from).collect()
+    }
+
+    fn open(list: &[&str]) -> Launch {
+        Launch::Open(Opening {
+            targets: args(list),
+            from_windows: false,
+        })
     }
 
     #[test]
@@ -173,10 +196,10 @@ mod tests {
 
     #[test]
     fn paths_in_order_and_commands_anywhere() {
-        assert_eq!(parse_args(args(&[])), Launch::Open(Vec::new()));
+        assert_eq!(parse_args(args(&[])), open(&[]));
         assert_eq!(
             parse_args(args(&[".", "smb://nas/photos", "-"])),
-            Launch::Open(args(&[".", "smb://nas/photos", "-"]))
+            open(&[".", "smb://nas/photos", "-"])
         );
         assert_eq!(
             parse_args(args(&["/tmp", "--version"])),
@@ -196,7 +219,15 @@ mod tests {
         );
         assert_eq!(
             parse_args(args(&["--", "--foo", "-h"])),
-            Launch::Open(args(&["--foo", "-h"]))
+            open(&["--foo", "-h"])
+        );
+        #[cfg(windows)]
+        assert_eq!(
+            parse_args(args(&[FROM_WINDOWS, r"C:\."])),
+            Launch::Open(Opening {
+                targets: args(&[r"C:\."]),
+                from_windows: true,
+            })
         );
         assert!(unknown_option("--foo").contains("horreo --help"));
     }

@@ -17,6 +17,8 @@ thiserror = { workspace = true }
 zbus = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
+async-channel = { workspace = true }
+telaio-app = { workspace = true, features = ["shell-window"] }
 winreg = { workspace = true }
 winsafe = { workspace = true }
 

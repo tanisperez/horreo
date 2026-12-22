@@ -3250,9 +3250,11 @@ name = "horreo-desktop"
 version = "0.1.0-dev"
 dependencies = [
  "arboard",
+ "async-channel",
  "dirs 6.0.0",
  "log",
  "pretty_assertions",
+ "telaio-app",
  "tempfile",
  "thiserror 2.0.21",
  "winreg",
@@ -6940,8 +6942,8 @@ dependencies = [
 
 [[package]]
 name = "telaio-app"
-version = "0.56.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.56.0#325833ff3bdbf838272138a196bad1ee85c31de5"
+version = "0.57.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.57.0#506d9670f51ea04eb49e35b369562ccfa4dc986b"
 dependencies = [
  "chrono",
  "dirs 7.0.0",
@@ -6954,13 +6956,15 @@ dependencies = [
  "sys-locale",
  "telaio-ui",
  "telaio-update",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "telaio-ui"
-version = "0.56.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.56.0#325833ff3bdbf838272138a196bad1ee85c31de5"
+version = "0.57.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.57.0#506d9670f51ea04eb49e35b369562ccfa4dc986b"
 dependencies = [
  "gpui-kit",
  "rust-i18n",
@@ -6969,8 +6973,8 @@ dependencies = [
 
 [[package]]
 name = "telaio-update"
-version = "0.56.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.56.0#325833ff3bdbf838272138a196bad1ee85c31de5"
+version = "0.57.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.57.0#506d9670f51ea04eb49e35b369562ccfa4dc986b"
 dependencies = [
  "dirs 7.0.0",
  "log",

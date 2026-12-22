@@ -361,6 +361,35 @@ impl AppView {
         self.shown(cx);
     }
 
+    /// Selects the files that another application shows with "Show in folder", as Windows asks for
+    /// them.
+    #[cfg(windows)]
+    pub fn select_asked(
+        &mut self,
+        asked: async_channel::Receiver<horreo_desktop::folders::Asked>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |this, cx| {
+            let mut paths = Vec::new();
+            while let Ok(file) = asked.recv().await {
+                if !file.add {
+                    paths.clear();
+                }
+                paths.push(file.path);
+                let _ = this.update(cx, |view, cx| {
+                    let state = &mut view.tab_mut().state;
+                    // The user may have gone elsewhere meanwhile.
+                    if state.place().folder() == paths[0].parent() {
+                        state.select_when_listed(paths.clone());
+                        view.scroll_to_cursor();
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
     pub(super) fn open_target(
         &mut self,
         target: Target,

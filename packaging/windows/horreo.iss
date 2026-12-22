@@ -72,9 +72,9 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 
 [CustomMessages]
-english.WinE=Open Hórreo with Win+E instead of File Explorer
-spanish.WinE=Abrir Hórreo con Win+E en lugar del Explorador de archivos
-italian.WinE=Aprire Hórreo con Win+E al posto di Esplora file
+english.WinE=Use Hórreo as the file manager: Win+E and the folders of other applications
+spanish.WinE=Usar Hórreo como gestor de archivos: Win+E y las carpetas de otras aplicaciones
+italian.WinE=Usare Hórreo come gestore di file: Win+E e le cartelle di altre applicazioni
 english.SignInAgain=Sign out of Windows and in again to apply the change of Win+E.
 spanish.SignInAgain=Cierre la sesión de Windows y vuelva a entrar para aplicar el cambio de Win+E.
 italian.SignInAgain=Uscire da Windows e accedere di nuovo per applicare la modifica di Win+E.
@@ -91,7 +91,7 @@ english.Integration=Integration:
 spanish.Integration=Integración:
 italian.Integration=Integrazione:
 
-; Win+E is not taken over unless the user asks for it.
+; Nothing is taken over from Explorer unless the user asks for it.
 [Tasks]
 Name: "wine"; Description: "{cm:WinE}"; GroupDescription: "{cm:Integration}"; Flags: unchecked
 Name: "contextmenu"; Description: "{cm:ContextMenu}"; GroupDescription: "{cm:Integration}"
@@ -138,6 +138,9 @@ const
     the rest of the change (horreo-desktop/src/shortcut.rs): here it is only asked to. }
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   WinEValue = 'HorreoShortcut';
+  { The command that opens folders (horreo-desktop/src/folders.rs), with its own option. }
+  FolderKey = 'Software\Classes\Folder\shell\';
+  FolderOption = '--from-windows';
 
 var
   Upgrade, TasksShown, WinEChanged: Boolean;
@@ -153,6 +156,20 @@ begin
   Result := RegValueExists(HKEY_CURRENT_USER, RunKey, WinEValue);
 end;
 
+{ Whether Hórreo opens the folders of the other applications now. }
+function FolderIsOurs(Verb: string): Boolean;
+var
+  Command: string;
+begin
+  Result := RegQueryStringValue(HKEY_CURRENT_USER, FolderKey + Verb + '\command', '', Command)
+    and (Pos(FolderOption, Command) > 0);
+end;
+
+function IsFileManager: Boolean;
+begin
+  Result := WinEIsOurs or FolderIsOurs('open') or FolderIsOurs('explore');
+end;
+
 { Runs the installed Hórreo without a window. }
 procedure RunHorreo(Option: string; Wait: TExecWait);
 var
@@ -162,13 +179,20 @@ begin
     Exec(ExpandConstant('{app}\{#AppExe}'), Option, '', SW_HIDE, Wait, Code);
 end;
 
-procedure SetWinE(Enable: Boolean);
+procedure SetFileManager(Enable: Boolean);
 begin
   WinEChanged := Enable <> WinEIsOurs;
   if Enable then
     RunHorreo('--file-manager=on', ewWaitUntilTerminated)
-  else if WinEIsOurs then
+  else if IsFileManager then
     RunHorreo('--file-manager=off', ewWaitUntilTerminated);
+end;
+
+{ Without its program, a command left behind would keep Windows from opening any folder. }
+procedure ReturnFolder(Verb: string);
+begin
+  if FolderIsOurs(Verb) then
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, FolderKey + Verb);
 end;
 
 function InitializeSetup: Boolean;
@@ -177,7 +201,7 @@ begin
   Result := True;
 end;
 
-{ An upgrade shows Win+E as it is now: it may have changed in Settings since the last install. }
+{ An upgrade shows how things are now: they may have changed in Settings since the last install. }
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if (CurPageID = wpFinished) and WinEChanged then
@@ -193,7 +217,7 @@ begin
   TasksShown := True;
   if Upgrade then
   begin
-    if WinEIsOurs then
+    if IsFileManager then
       WizardSelectTasks('wine')
     else
       WizardSelectTasks('!wine');
@@ -207,13 +231,15 @@ begin
   Result := '';
 end;
 
-{ A silent upgrade, as the in-app updater runs it, leaves Win+E as it is. }
+{ An upgrade that does not change the option leaves things as they are: in Settings, Win+E and the
+  folders are two switches. A silent one, as the in-app updater runs it, never changes it. }
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep <> ssPostInstall then
     exit;
-  if not (Upgrade and WizardSilent) then
-    SetWinE(WizardIsTaskSelected('wine'))
+  if not Upgrade
+    or (not WizardSilent and (WizardIsTaskSelected('wine') <> IsFileManager)) then
+    SetFileManager(WizardIsTaskSelected('wine'))
   else if WinEIsOurs then
     RunHorreo('--shortcut-listener', ewNoWait);
 end;
@@ -263,7 +289,11 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   { While the program is still there. Also when it was turned on in Settings. }
   if CurUninstallStep = usUninstall then
-    SetWinE(False);
+    SetFileManager(False);
   if CurUninstallStep = usPostUninstall then
+  begin
+    ReturnFolder('open');
+    ReturnFolder('explore');
     RemovePath(ExpandConstant('{app}'));
+  end;
 end;

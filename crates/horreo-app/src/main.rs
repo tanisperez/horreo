@@ -32,8 +32,8 @@ const MIN_WINDOW_SIZE: (f32, f32) = (720.0, 480.0);
 
 fn main() -> ExitCode {
     let start = std::time::Instant::now();
-    let arguments = match horreo_cli::start(std::env::args_os().skip(1)) {
-        Ok(arguments) => arguments,
+    let opening = match horreo_cli::start(std::env::args_os().skip(1)) {
+        Ok(opening) => opening,
         Err(code) => return code,
     };
     // On Windows a detached copy of this process opens the window and this one exits.
@@ -47,9 +47,21 @@ fn main() -> ExitCode {
     let language = state::locale::resolve(settings.language);
     state::locale::apply(language);
     log::info!("language {}", language.code());
+    log::debug!("asked to open {opening:?}");
 
     let current = std::env::current_dir().unwrap_or_default();
-    let targets = state::launch::targets(&arguments, &current);
+    let targets = state::launch::targets(&opening.targets, &current);
+    #[cfg(windows)]
+    let (targets, asked) = match opening.from_windows {
+        true => match state::launch::from_windows(&opening.targets) {
+            Ok(target) => {
+                let asked = target.folder().map(horreo_desktop::folders::asked_files);
+                (vec![target], asked)
+            }
+            Err(place) => return open_in_explorer(&place),
+        },
+        false => (targets, None),
+    };
     // Recorded before the window opens, so a second one never shows the notes twice.
     let show_whats_new = state::whats_new::opens_at_startup(
         state::whats_new::VERSION,
@@ -80,6 +92,10 @@ fn main() -> ExitCode {
             let opened = cx.open_window(options, move |window, cx| {
                 telaio_ui::ThemeChoice::from(theme_choice).apply(Some(window), cx);
                 let view = cx.new(|cx| AppView::new(settings, targets, show_whats_new, window, cx));
+                #[cfg(windows)]
+                if let Some(asked) = asked {
+                    view.update(cx, |view, cx| view.select_asked(asked, cx));
+                }
                 let closing = view.downgrade();
                 window.on_next_frame(move |_, _| {
                     log::debug!("first frame after {} ms", start.elapsed().as_millis());
@@ -105,6 +121,18 @@ fn main() -> ExitCode {
         .detach();
     });
     ExitCode::SUCCESS
+}
+
+/// A place of Windows that Hórreo does not know, such as the Control Panel.
+#[cfg(windows)]
+fn open_in_explorer(place: &str) -> ExitCode {
+    match horreo_desktop::folders::open_in_explorer(place) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            log::error!("Explorer could not open {place}: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// Installs the logger and writes what a bug report needs first.
