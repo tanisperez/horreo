@@ -118,7 +118,10 @@ impl AppView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(no_drag(render_search_trigger(&palette, cx))),
+                    .child(match self.render_find_field(cx) {
+                        Some(field) => no_drag(field).into_any_element(),
+                        None => no_drag(render_search_trigger(&palette, cx)).into_any_element(),
+                    }),
             )
             .into_any_element()
     }

@@ -1,8 +1,8 @@
-//! The What's new tab (#92): the release notes of the running version, embedded at build time
+//! What's new: the release notes of the running version, embedded at build time
 //! from `release-notes/X.Y.Z.md` (`build.rs`), the same file the GitHub release is created
 //! from. It opens by itself once after an update, never on a first install nor on a pre-release
 //! build. The rules and the view are telaio-app's
-//! (`telaio_app::whats_new`); `views/whats_new.rs` opens the tab.
+//! (`telaio_app::whats_new`); `views/whats_new.rs` opens it.
 
 mod embedded {
     include!(concat!(env!("OUT_DIR"), "/release_notes.rs"));
@@ -15,5 +15,5 @@ pub const NOTES: Option<&str> = embedded::NOTES;
 /// The running version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// When the tab opens by itself and which versions are recorded: telaio-app's, as Postino.
-pub use telaio_app::whats_new::LastSeen;
+/// When the tab opens by itself and which versions are recorded: telaio-app's.
+pub use telaio_app::whats_new::{LastSeen, opens_at_startup, records};

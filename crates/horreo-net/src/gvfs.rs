@@ -12,6 +12,8 @@ use crate::{ConnectError, Credentials, Found, Support};
 
 /// How long a server may take to answer. GVfs has its own limits, longer than anyone waits.
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// How the keyrings name the passwords of servers.
+const KEYRING_SCHEMA: &str = "org.gnome.keyring.NetworkPassword";
 /// Discovery listens to the network and has nothing to answer to.
 const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(8);
 
@@ -38,6 +40,39 @@ fn support_in(data: &[PathBuf], gio: bool) -> Support {
 fn in_path(program: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|path| {
         std::env::split_paths(&path).any(|folder| folder.join(program).is_file())
+    })
+}
+
+pub fn can_save() -> bool {
+    in_path("secret-tool")
+}
+
+pub fn connected() -> Vec<SmbAddress> {
+    let Some(folder) = std::env::var_os("XDG_RUNTIME_DIR") else {
+        return Vec::new();
+    };
+    std::fs::read_dir(PathBuf::from(folder).join("gvfs"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|item| mounted_address(&item.file_name().to_string_lossy()))
+        .collect()
+}
+
+/// The address of a mount folder of GVfs.
+fn mounted_address(name: &str) -> Option<SmbAddress> {
+    let rest = name.strip_prefix("smb-share:")?;
+    let value = |key: &str| {
+        rest.split(',')
+            .find_map(|part| part.strip_prefix(key)?.strip_prefix('='))
+            .map(unescape)
+    };
+    Some(SmbAddress {
+        user: value("user"),
+        host: value("server")?,
+        port: value("port").and_then(|port| port.parse().ok()),
+        share: value("share"),
+        path: String::new(),
     })
 }
 
@@ -95,7 +130,16 @@ pub fn connect(
         return Ok(path);
     }
     let address = with_user(address, credentials);
-    mount(&address.mount(), credentials)?;
+    match mount(&address.mount(), credentials) {
+        // The password saved the last time, if any.
+        Err(ConnectError::Denied) if credentials.is_none() => {
+            let saved = saved(&address).ok_or(ConnectError::Denied)?;
+            let address = with_user(&address, Some(&saved));
+            mount(&address.mount(), Some(&saved))?;
+        }
+        result => result?,
+    }
+    keep(&address, credentials);
     // The FUSE folder shows up right after the mount.
     let start = Instant::now();
     loop {
@@ -109,6 +153,74 @@ pub fn connect(
         }
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// Keeps a password the user asked to save in the keyring of the desktop, as GVfs does itself.
+fn keep(address: &SmbAddress, credentials: Option<&Credentials>) {
+    let Some(Credentials::User {
+        name,
+        domain,
+        password,
+        save: true,
+    }) = credentials
+    else {
+        return;
+    };
+    let mut command = Command::new("secret-tool");
+    command
+        .args(["store", "--label"])
+        .arg(format!("{name}@{}", address.host))
+        .args(["xdg:schema", KEYRING_SCHEMA, "protocol", "smb"])
+        .args(["server", &address.host, "user", name]);
+    if !domain.is_empty() {
+        command.args(["domain", domain]);
+    }
+    let child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    let kept = child.and_then(|mut child| {
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(password.as_bytes())?;
+        }
+        child.wait()
+    });
+    // The folder is connected all the same.
+    match kept {
+        Ok(status) if status.success() => {}
+        Ok(status) => log::warn!("the password was not saved: {status}"),
+        Err(error) => log::warn!("the password was not saved: {error}"),
+    }
+}
+
+/// The password kept for a server, if any.
+fn saved(address: &SmbAddress) -> Option<Credentials> {
+    let mut command = Command::new("secret-tool");
+    command.args(["search", "protocol", "smb", "server", &address.host]);
+    if let Some(user) = &address.user {
+        command.args(["user", user]);
+    }
+    let output = run(&mut command, TIMEOUT).ok()?;
+    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+    text.push('\n');
+    // The attributes come apart from the password.
+    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    parse_saved(&text)
+}
+
+fn parse_saved(text: &str) -> Option<Credentials> {
+    let value = |key: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(key)?.strip_prefix(" = "))
+            .map(str::to_string)
+    };
+    Some(Credentials::User {
+        name: value("attribute.user")?,
+        domain: value("attribute.domain").unwrap_or_default(),
+        password: value("secret")?,
+        save: false,
+    })
 }
 
 /// The user goes in the address, so GVfs keeps one mount per user and only asks for the password.
@@ -186,6 +298,7 @@ fn converse(
             name,
             domain,
             password,
+            ..
         }) = credentials
         else {
             return Err(ConnectError::Denied);
@@ -262,9 +375,15 @@ pub fn shares(
         // A server that was already mounted says so and still lists.
         log::debug!("the server was not mounted: {error}");
         if error == ConnectError::Denied {
+            if credentials.is_none()
+                && let Some(saved) = saved(address)
+            {
+                return shares(address, Some(&saved));
+            }
             return Err(error);
         }
     }
+    keep(&server, credentials);
     let output = run(gio(&["list", "-a", ATTRIBUTES]).arg(server.url()), TIMEOUT)?;
     if !output.status.success() {
         return Err(explain(&String::from_utf8_lossy(&output.stderr)));
@@ -409,6 +528,29 @@ mod tests {
 
     fn address(text: &str) -> SmbAddress {
         SmbAddress::parse(text).unwrap()
+    }
+
+    #[test]
+    fn a_saved_password_is_read_with_its_user() {
+        let text = "[/org/freedesktop/secrets/collection/login/3]\nlabel = ana@nas\n\
+                    secret = a = b\nschema = org.gnome.keyring.NetworkPassword\n\n\
+                    attribute.server = nas\nattribute.user = ana\n";
+        let expected = Credentials::User {
+            name: "ana".into(),
+            domain: String::new(),
+            password: "a = b".into(),
+            save: false,
+        };
+        assert!(parse_saved(text) == Some(expected));
+        assert!(parse_saved("").is_none());
+    }
+
+    #[test]
+    fn a_mount_folder_gives_its_address() {
+        let found = mounted_address("smb-share:server=nas.local,share=my%20photos").unwrap();
+        assert_eq!(found.host, "nas.local");
+        assert_eq!(found.share.as_deref(), Some("my photos"));
+        assert!(mounted_address("sftp:host=nas").is_none());
     }
 
     #[test]

@@ -1,0 +1,137 @@
+# Servers, shared folders and removable disks. Rules and glossary: docs/i18n.md
+_version: 2
+"network.title":
+  en: "Connect to a server"
+  es: "Conectar a un servidor"
+  gl: "Conectar a un servidor"
+  it: "Connetti a un server"
+"network.address":
+  en: "Address"
+  es: "Dirección"
+  gl: "Enderezo"
+  it: "Indirizzo"
+"network.found":
+  en: "Found in the network"
+  es: "Encontrados en la red"
+  gl: "Atopados na rede"
+  it: "Trovati nella rete"
+"network.looking":
+  en: "Looking for servers..."
+  es: "Buscando servidores..."
+  gl: "Buscando servidores..."
+  it: "Ricerca dei server..."
+"network.none_found":
+  en: "No server announces itself. Type its address above."
+  es: "Ningún servidor se anuncia. Escribe su dirección arriba."
+  gl: "Ningún servidor se anuncia. Escribe o seu enderezo arriba."
+  it: "Nessun server si annuncia. Scrivi l'indirizzo sopra."
+"network.user":
+  en: "Registered user"
+  es: "Usuario registrado"
+  gl: "Usuario rexistrado"
+  it: "Utente registrato"
+"network.guest":
+  en: "Guest"
+  es: "Invitado"
+  gl: "Convidado"
+  it: "Ospite"
+"network.name":
+  en: "User"
+  es: "Usuario"
+  gl: "Usuario"
+  it: "Utente"
+"network.password":
+  en: "Password"
+  es: "Contraseña"
+  gl: "Contrasinal"
+  it: "Password"
+"network.domain":
+  en: "Domain (optional)"
+  es: "Dominio (opcional)"
+  gl: "Dominio (opcional)"
+  it: "Dominio (facoltativo)"
+"network.save":
+  en: "Save the password in the system keyring"
+  es: "Guardar la contraseña en el llavero del sistema"
+  gl: "Gardar o contrasinal no chaveiro do sistema"
+  it: "Salva la password nel portachiavi di sistema"
+"network.sidebar":
+  en: "Show in the side bar"
+  es: "Mostrar en la barra lateral"
+  gl: "Amosar na barra lateral"
+  it: "Mostra nella barra laterale"
+"network.connect":
+  en: "Connect"
+  es: "Conectar"
+  gl: "Conectar"
+  it: "Connetti"
+"network.connecting":
+  en: "Connecting..."
+  es: "Conectando..."
+  gl: "Conectando..."
+  it: "Connessione..."
+"network.disconnect":
+  en: "Disconnect"
+  es: "Desconectar"
+  gl: "Desconectar"
+  it: "Disconnetti"
+"network.remove":
+  en: "Remove from the side bar"
+  es: "Quitar de la barra lateral"
+  gl: "Quitar da barra lateral"
+  it: "Rimuovi dalla barra laterale"
+"network.bad_address":
+  en: "Type an address such as smb://nas.local/photos"
+  es: "Escribe una dirección como smb://nas.local/fotos"
+  gl: "Escribe un enderezo como smb://nas.local/fotos"
+  it: "Scrivi un indirizzo come smb://nas.local/foto"
+"network.denied":
+  en: "The server did not accept the user or the password."
+  es: "El servidor no ha aceptado el usuario o la contraseña."
+  gl: "O servidor non aceptou o usuario ou o contrasinal."
+  it: "Il server non ha accettato l'utente o la password."
+"network.unsupported":
+  en: "This computer cannot open shared folders."
+  es: "Este equipo no puede abrir carpetas compartidas."
+  gl: "Este equipo non pode abrir cartafoles compartidos."
+  it: "Questo computer non può aprire cartelle condivise."
+"network.missing":
+  en: "GVfs is missing"
+  es: "Falta GVfs"
+  gl: "Falta GVfs"
+  it: "Manca GVfs"
+"network.missing_detail":
+  en: "Hórreo opens shared folders with GVfs, which is not complete on this computer. Install it with one of these commands and try again. A new session may be needed."
+  es: "Hórreo abre las carpetas compartidas con GVfs, que no está completo en este equipo. Instálalo con uno de estos comandos y vuelve a probar. Puede hacer falta iniciar una sesión nueva."
+  gl: "Hórreo abre os cartafoles compartidos con GVfs, que non está completo neste equipo. Instálao cun destes comandos e volve probar. Pode facer falta iniciar unha sesión nova."
+  it: "Hórreo apre le cartelle condivise con GVfs, che non è completo su questo computer. Installalo con uno di questi comandi e riprova. Potrebbe servire una nuova sessione."
+"eject.done":
+  en: "%{name} can be removed"
+  es: "Ya se puede retirar %{name}"
+  gl: "Xa se pode retirar %{name}"
+  it: "%{name} può essere rimosso"
+"eject.failed":
+  en: "%{name} could not be ejected: %{error}"
+  es: "No se ha podido expulsar %{name}: %{error}"
+  gl: "Non se puido expulsar %{name}: %{error}"
+  it: "Impossibile espellere %{name}: %{error}"
+"content.server_failed":
+  en: "The server does not respond"
+  es: "El servidor no responde"
+  gl: "O servidor non responde"
+  it: "Il server non risponde"
+"content.retry":
+  en: "Try again"
+  es: "Reintentar"
+  gl: "Tentar de novo"
+  it: "Riprova"
+"content.no_shares":
+  en: "No shared folders"
+  es: "No hay carpetas compartidas"
+  gl: "Non hai cartafoles compartidos"
+  it: "Nessuna cartella condivisa"
+"content.no_shares_detail":
+  en: "This server shows none to this user. The address of one opens it all the same."
+  es: "Este servidor no muestra ninguna a este usuario. Con su dirección se abre igualmente."
+  gl: "Este servidor non amosa ningún a este usuario. Co seu enderezo ábrese igualmente."
+  it: "Questo server non ne mostra a questo utente. Con l'indirizzo si apre comunque."

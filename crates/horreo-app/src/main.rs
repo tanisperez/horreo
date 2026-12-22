@@ -49,6 +49,17 @@ fn main() -> ExitCode {
 
     let current = std::env::current_dir().unwrap_or_default();
     let targets = state::launch::targets(&arguments, &current);
+    // Recorded before the window opens, so a second one never shows the notes twice.
+    let show_whats_new = state::whats_new::opens_at_startup(
+        state::whats_new::VERSION,
+        &state::config::last_seen_version(),
+        settings.show_whats_new,
+        state::whats_new::NOTES.is_some(),
+    );
+    if state::whats_new::records(state::whats_new::VERSION) {
+        state::config::record_version(state::whats_new::VERSION);
+    }
+
     let theme_choice = settings.theme;
     window::application().run(move |cx| {
         window::init(cx, &IDENTITY);
@@ -67,7 +78,7 @@ fn main() -> ExitCode {
         cx.spawn(async move |cx| {
             let opened = cx.open_window(options, move |window, cx| {
                 telaio_ui::ThemeChoice::from(theme_choice).apply(Some(window), cx);
-                let view = cx.new(|cx| AppView::new(settings, targets, window, cx));
+                let view = cx.new(|cx| AppView::new(settings, targets, show_whats_new, window, cx));
                 remember_window_size(saved, &view, window, cx);
                 // Always listening: Settings can switch to "System" at any time.
                 let weak = view.downgrade();

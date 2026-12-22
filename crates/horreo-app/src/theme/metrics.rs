@@ -61,7 +61,15 @@ pub const GALLERY_PADDING: f32 = 32.0;
 
 pub const QUICK_LOOK_WIDTH: f32 = 820.0;
 pub const QUICK_LOOK_HEIGHT: f32 = 600.0;
+pub const CONNECT_WIDTH: f32 = 560.0;
+pub const CONNECT_LIST_HEIGHT: f32 = 150.0;
+pub const FIND_BAR_HEIGHT: f32 = 44.0;
+pub const WHATS_NEW_WIDTH: f32 = 760.0;
+pub const WHATS_NEW_HEIGHT: f32 = 620.0;
 pub const PROPERTIES_WIDTH: f32 = 440.0;
+
+/// The folder of a match, in the list of a search.
+pub const LIST_FOLDER_WIDTH: f32 = 220.0;
 
 /// The list view.
 pub const LIST_ROW_HEIGHT: f32 = 30.0;

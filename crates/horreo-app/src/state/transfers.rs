@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use horreo_core::crumbs::name_of;
 use horreo_fs::{Action, Control, Report, Request};
 use rust_i18n::t;
 

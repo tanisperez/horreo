@@ -2,15 +2,18 @@
 //! status bar).
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Instant;
 
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use horreo_core::SmbAddress;
 use horreo_fs::places::{self, UserFolder, Volume};
 use horreo_fs::trash_bin::Trashed;
 use horreo_fs::watch::FolderWatcher;
+use horreo_net::Credentials;
 use telaio_app::update::Updater;
 use telaio_ui::components::{Splitter, SplitterDrag, WorkspaceSwitcherState};
 
@@ -24,14 +27,17 @@ use crate::state::transfers::Transfers;
 use crate::theme::PaletteExt;
 use crate::theme::metrics::{SIDEBAR_WIDTH, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN};
 
+use super::find::Find;
 use super::operations::{Clip, Rename, UndoStep};
 use super::preview::Preview;
+use super::settings::SettingsPage;
 use super::thumbnails::Thumbnails;
 
 /// A tab with where it is scrolled to.
 pub struct OpenTab {
     pub state: Tab,
     pub scroll: UniformListScrollHandle,
+    pub find: Option<Find>,
 }
 
 /// The state of the window.
@@ -47,6 +53,10 @@ pub struct AppView {
     pub(super) focus: FocusHandle,
     pub(super) user_folders: Vec<(UserFolder, PathBuf)>,
     pub(super) volumes: Vec<Volume>,
+    /// The shares that are connected.
+    pub(super) connected: Vec<SmbAddress>,
+    /// The users typed in this session, by server.
+    pub(super) credentials: HashMap<String, Credentials>,
     pub(super) sidebar_width: f32,
     pub(super) resizing_sidebar: bool,
     pub(super) sidebar_scroll: ScrollHandle,
@@ -79,6 +89,7 @@ pub struct AppView {
     pub(super) trashed: Vec<(PathBuf, Trashed)>,
     /// The right button was pressed on an item, not on the empty part.
     pub(super) menu_on_item: bool,
+    pub(super) settings_page: SettingsPage,
     window: AnyWindowHandle,
     title: String,
     _activation: Subscription,
@@ -88,6 +99,7 @@ impl AppView {
     pub fn new(
         settings: Settings,
         targets: Vec<Target>,
+        show_whats_new: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -97,7 +109,9 @@ impl AppView {
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.refresh_volumes(cx);
-                this.refresh(cx);
+                if this.tab().find.is_none() {
+                    this.refresh(cx);
+                }
             }
         });
         let switcher = cx.new(|cx| WorkspaceSwitcherState::new(window, cx));
@@ -114,6 +128,8 @@ impl AppView {
             focus,
             user_folders: places::user_folders(),
             volumes: Vec::new(),
+            connected: Vec::new(),
+            credentials: HashMap::new(),
             sidebar_width: SIDEBAR_WIDTH,
             resizing_sidebar: false,
             sidebar_scroll: ScrollHandle::new(),
@@ -137,6 +153,7 @@ impl AppView {
             dragging: Vec::new(),
             trashed: Vec::new(),
             menu_on_item: false,
+            settings_page: SettingsPage::default(),
             window: window.window_handle(),
             title: String::new(),
             settings,
@@ -151,6 +168,9 @@ impl AppView {
         }
         view.active = 0;
         view.shown(cx);
+        if show_whats_new {
+            view.in_window(cx, |view, window, cx| view.open_whats_new(window, cx));
+        }
         view
     }
 
@@ -253,6 +273,7 @@ impl Render for AppView {
         let sidebar = self.settings.show_sidebar;
         let title_bar = self.render_title_bar(window, cx);
         let tabs = (self.tabs.len() > 1).then(|| self.render_tabs(cx).into_any_element());
+        let find = self.render_find_bar(window, cx);
         let content = self.render_content(window, cx);
         let status_bar = self.render_status_bar(window, cx);
         let main = h_flex()
@@ -267,6 +288,7 @@ impl Render for AppView {
                     .min_w_0()
                     .h_full()
                     .children(tabs)
+                    .children(find)
                     .child(content),
             )
             // Last, so the handle is above both sides of the line it straddles.
@@ -318,6 +340,24 @@ impl Render for AppView {
                 cx.listener(|this, _: &OpenTerminal, window, cx| this.open_terminal(window, cx)),
             )
             .on_action(cx.listener(|this, _: &NewFolder, window, cx| this.new_folder(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &FindFiles, window, cx| this.find_files("", window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &OpenSearch, window, cx| this.open_palette(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &OpenShortcuts, window, cx| this.open_shortcuts(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &ShowWhatsNew, window, cx| this.open_whats_new(window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &ConnectToServer, window, cx| {
+                this.open_connect(None, None, window, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)),
+            )
             .child(title_bar)
             .child(main)
             .child(status_bar)

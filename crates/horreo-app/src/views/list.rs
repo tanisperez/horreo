@@ -16,9 +16,9 @@ use crate::state::settings::ViewMode;
 use crate::state::tab::Row;
 use crate::theme::PaletteExt;
 use crate::theme::metrics::{
-    LIST_CELL_PADDING, LIST_CHEVRON, LIST_DATE_MIN, LIST_DATE_WIDTH, LIST_HEADER_HEIGHT, LIST_ICON,
-    LIST_INDENT, LIST_KIND_MIN, LIST_KIND_WIDTH, LIST_PADDING, LIST_ROW_HEIGHT, LIST_SIZE_WIDTH,
-    RADIUS_SM, SCROLLBAR_GUTTER, TABLE_SORT_ICON_SIZE,
+    LIST_CELL_PADDING, LIST_CHEVRON, LIST_DATE_MIN, LIST_DATE_WIDTH, LIST_FOLDER_WIDTH,
+    LIST_HEADER_HEIGHT, LIST_ICON, LIST_INDENT, LIST_KIND_MIN, LIST_KIND_WIDTH, LIST_PADDING,
+    LIST_ROW_HEIGHT, LIST_SIZE_WIDTH, RADIUS_SM, SCROLLBAR_GUTTER, TABLE_SORT_ICON_SIZE,
 };
 
 use super::item_icon::item_icon;
@@ -27,6 +27,8 @@ use super::root::AppView;
 /// Which columns fit.
 #[derive(Clone, Copy)]
 struct Columns {
+    /// The folder of a match, while searching.
+    folder: bool,
     date: bool,
     kind: bool,
 }
@@ -40,8 +42,9 @@ impl AppView {
         let palette = cx.palette();
         let width = self.content_width(window);
         let columns = Columns {
+            folder: self.tab().find.is_some(),
             date: width >= LIST_DATE_MIN,
-            kind: width >= LIST_KIND_MIN,
+            kind: width >= LIST_KIND_MIN && self.tab().find.is_none(),
         };
         let count = self.tab().state.rows().len();
         let scroll = self.tab().scroll.clone();
@@ -93,6 +96,17 @@ impl AppView {
                     .flex_1()
                     .min_w_0(),
             );
+        if columns.folder {
+            header = header.child(
+                div()
+                    .flex_none()
+                    .w(px(LIST_FOLDER_WIDTH))
+                    .px(px(LIST_CELL_PADDING))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(palette.fg_muted)
+                    .child(t!("find.folder")),
+            );
+        }
         if columns.date {
             header = header.child(
                 self.header_cell(SortKey::Modified, palette, cx)
@@ -173,7 +187,10 @@ impl AppView {
             true => self.item_name(entry, cx),
             false => div()
                 .truncate()
-                .child(entry.name.clone())
+                .child(match self.found_name(entry, cx) {
+                    Some(name) => name,
+                    None => entry.name.clone().into_any_element(),
+                })
                 .into_any_element(),
         };
         let item = h_flex()
@@ -207,14 +224,11 @@ impl AppView {
                             .justify_center()
                             .child(item_icon(entry, None, picture, &style)),
                     )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(entry.name.clone()),
-                    ),
+                    .child(div().flex_1().min_w_0().child(name)),
             )
+            .when(columns.folder, |line| {
+                line.child(cell(LIST_FOLDER_WIDTH).child(self.found_folder(entry)))
+            })
             .when(columns.date, |line| {
                 line.child(cell(LIST_DATE_WIDTH).child(format::date(entry.modified)))
             })
@@ -233,7 +247,7 @@ impl AppView {
     /// The arrow that opens a folder in place, or its room for a file.
     fn render_chevron(&self, row: &Row, cx: &mut Context<Self>) -> AnyElement {
         let room = div().flex_none().w(px(LIST_CHEVRON));
-        if !row.entry.is_folder() || self.tab().state.place().folder().is_none() {
+        if !row.entry.is_folder() || self.tab().state.is_searching() {
             return room.into_any_element();
         }
         let palette = cx.palette();
@@ -280,7 +294,7 @@ impl AppView {
         };
         let row = &rows[index];
         let expanded = tab.is_expanded(&row.entry.path);
-        let can_expand = tab.view == ViewMode::List && row.entry.is_folder();
+        let can_expand = tab.view == ViewMode::List && row.entry.is_folder() && !tab.is_searching();
         let target = match (open, expanded) {
             (true, false) if can_expand => {
                 self.toggle_expanded(row.entry.path.clone(), cx);

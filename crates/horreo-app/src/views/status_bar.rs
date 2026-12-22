@@ -60,6 +60,14 @@ impl AppView {
             .and_then(|folder| volume_of(folder, &self.volumes))
             .filter(|_| tab.place().folder().is_some_and(|path| !is_network(path)))
             .map(|volume| t!("status.free", size = format::bytes(volume.available)).into_owned());
+        let summary = match (self.find_summary(), &tab.listing) {
+            (Some(found), _) if tab.selection.is_empty() => found,
+            (_, Listing::Ready) => std::iter::once(self.summary())
+                .chain(free)
+                .collect::<Vec<_>>()
+                .join(" \u{b7} "),
+            _ => String::new(),
+        };
         h_flex()
             .flex_none()
             .h(px(STATUS_BAR_HEIGHT))
@@ -90,29 +98,23 @@ impl AppView {
                     .bg(palette.border),
             )
             .child(self.render_crumbs(cx))
-            .child(
-                h_flex()
-                    .flex_none()
-                    .gap(px(14.0))
-                    .when(tab.listing == Listing::Ready, |row| {
-                        row.child(self.summary())
-                    })
-                    .children(free)
-                    .when(tab.view == ViewMode::Icons, |row| {
-                        row.child(
-                            h_flex()
-                                .gap(px(7.0))
-                                .child(Icon::new(IconName::Image).with_size(px(11.0)))
-                                .child(
-                                    div().w(px(STATUS_SLIDER_WIDTH)).child(
-                                        Slider::new(&self.icon_slider)
-                                            .accessibility_label(t!("status.icon_size")),
-                                    ),
-                                )
-                                .child(Icon::new(IconName::Image).with_size(px(15.0))),
-                        )
-                    }),
-            )
+            .child(h_flex().flex_none().gap(px(14.0)).child(summary).when(
+                tab.view == ViewMode::Icons,
+                |row| {
+                    row.child(
+                        h_flex()
+                            .gap(px(7.0))
+                            .child(Icon::new(IconName::Image).with_size(px(11.0)))
+                            .child(
+                                div().w(px(STATUS_SLIDER_WIDTH)).child(
+                                    Slider::new(&self.icon_slider)
+                                        .accessibility_label(t!("status.icon_size")),
+                                ),
+                            )
+                            .child(Icon::new(IconName::Image).with_size(px(15.0))),
+                    )
+                },
+            ))
             .into_any_element()
     }
 
@@ -236,7 +238,7 @@ impl AppView {
 }
 
 /// Whether a path is inside a share, whose free space is not the one of the disk it hangs from.
-fn is_network(path: &std::path::Path) -> bool {
+pub(super) fn is_network(path: &std::path::Path) -> bool {
     path.ancestors()
         .any(|path| crate::state::place::share_name(path).is_some())
 }

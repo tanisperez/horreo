@@ -22,12 +22,14 @@ pub enum Outcome {
 
 /// Looks for `text` in the names under `folder`, ignoring case, and gives each folder's matches to
 /// `found` as they come. Close folders are read first. Links are listed but not entered, so a
-/// loop never hangs it, and hidden folders are only entered with `hidden`.
+/// loop never hangs it, and hidden folders are only entered with `hidden`. `accepts` narrows the
+/// matches.
 pub fn search(
     folder: &Path,
     text: &str,
     hidden: bool,
     cancel: &AtomicBool,
+    accepts: impl Fn(&Entry) -> bool,
     mut found: impl FnMut(Vec<Entry>),
 ) -> Outcome {
     let text = text.trim().to_lowercase();
@@ -49,7 +51,7 @@ pub fn search(
             if entry.is_folder() && !entry.symlink {
                 pending.push_back(entry.path.clone());
             }
-            if entry.name.to_lowercase().contains(&text) {
+            if entry.name.to_lowercase().contains(&text) && accepts(&entry) {
                 matches.push(entry);
             }
         }
@@ -74,9 +76,16 @@ mod tests {
 
     fn names(folder: &Path, text: &str, hidden: bool) -> Vec<String> {
         let mut all = Vec::new();
-        let outcome = search(folder, text, hidden, &AtomicBool::new(false), |found| {
-            all.extend(found.into_iter().map(|entry| entry.name));
-        });
+        let outcome = search(
+            folder,
+            text,
+            hidden,
+            &AtomicBool::new(false),
+            |_| true,
+            |found| {
+                all.extend(found.into_iter().map(|entry| entry.name));
+            },
+        );
         assert_eq!(outcome, Outcome::Finished);
         all
     }
@@ -108,7 +117,14 @@ mod tests {
     #[test]
     fn a_cancelled_search_stops() {
         let dir = tempfile::tempdir().unwrap();
-        let outcome = search(dir.path(), "a", false, &AtomicBool::new(true), |_| {});
+        let outcome = search(
+            dir.path(),
+            "a",
+            false,
+            &AtomicBool::new(true),
+            |_| true,
+            |_| {},
+        );
         assert_eq!(outcome, Outcome::Cancelled);
     }
 }

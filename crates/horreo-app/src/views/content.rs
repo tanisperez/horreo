@@ -12,7 +12,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use horreo_core::Entry;
 use rust_i18n::t;
-use telaio_ui::components::EmptyState;
+use telaio_ui::components::{EmptyState, SecondaryButton};
 
 use crate::actions::*;
 use crate::state::place::Place;
@@ -23,6 +23,7 @@ use crate::theme::folder::folder_colors;
 
 use super::item_icon::{IconStyle, user_folder_icon};
 use super::root::AppView;
+use super::status_bar::is_network;
 
 /// A pause this long while typing starts another name.
 const TYPING_PAUSE: Duration = Duration::from_millis(900);
@@ -37,10 +38,26 @@ impl AppView {
         let tab = &self.tab().state;
         let content = match &tab.listing {
             Listing::Loading => div().size_full().into_any_element(),
-            Listing::Failed(message) => EmptyState::new(t!("content.failed"))
-                .icon(IconName::FolderX)
-                .description(message.clone())
-                .into_any_element(),
+            Listing::Failed(message) => {
+                let network = match tab.place() {
+                    Place::Server(_) => true,
+                    Place::Folder(path) => is_network(path),
+                    Place::Trash => false,
+                };
+                let (title, icon) = match network {
+                    true => (t!("content.server_failed"), IconName::WifiOff),
+                    false => (t!("content.failed"), IconName::FolderX),
+                };
+                EmptyState::new(title)
+                    .icon(icon)
+                    .description(message.clone())
+                    .action(
+                        SecondaryButton::new("retry", t!("content.retry"))
+                            .icon(IconName::RefreshCw)
+                            .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
+                    )
+                    .into_any_element()
+            }
             Listing::Ready if tab.rows().is_empty() => self.render_empty(),
             Listing::Ready => match tab.view {
                 ViewMode::Icons => self.render_grid(window, cx).into_any_element(),
@@ -51,9 +68,7 @@ impl AppView {
             },
         };
         let content = match self.tab().state.view {
-            ViewMode::Columns if self.tab().state.place().folder().is_some() => {
-                self.render_columns(content, window, cx)
-            }
+            ViewMode::Columns if self.in_columns() => self.render_columns(content, window, cx),
             ViewMode::Columns
                 if self.tab().state.listing == Listing::Ready
                     && !self.tab().state.rows().is_empty() =>
@@ -97,7 +112,11 @@ impl AppView {
                 this.tab_mut().state.select_all();
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
+            .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
+                if this.tab().find.is_some() {
+                    this.close_find(window, cx);
+                    return;
+                }
                 this.tab_mut().state.selection.clear();
                 cx.notify();
             }))
@@ -167,13 +186,24 @@ impl AppView {
     }
 
     fn render_empty(&self) -> AnyElement {
+        if let Some((icon, title, detail)) = self.find_empty() {
+            return EmptyState::new(title)
+                .icon(icon)
+                .description(detail)
+                .into_any_element();
+        }
         let (icon, title, description) = match self.tab().state.place() {
             Place::Trash => (
                 IconName::Trash,
                 t!("content.trash_empty"),
                 t!("content.trash_empty_detail"),
             ),
-            _ => (
+            Place::Server(_) => (
+                IconName::Server,
+                t!("content.no_shares"),
+                t!("content.no_shares_detail"),
+            ),
+            Place::Folder(_) => (
                 IconName::FolderOpen,
                 t!("content.empty"),
                 t!("content.empty_detail"),
@@ -307,10 +337,7 @@ impl AppView {
             self.open_entry(entry, window, cx);
         } else if !modifiers.secondary(cx) && !modifiers.shift {
             // In the columns a folder opens with one click, beside the one it is in.
-            if self.tab().state.view == ViewMode::Columns
-                && entry.is_folder()
-                && self.tab().state.place().folder().is_some()
-            {
+            if self.in_columns() && entry.is_folder() {
                 self.go(Place::Folder(entry.path.clone()), cx);
                 return;
             }
@@ -319,17 +346,23 @@ impl AppView {
         }
     }
 
+    /// Whether the columns are on screen: they need a path, which the trash and a search have not.
+    fn in_columns(&self) -> bool {
+        let tab = &self.tab().state;
+        tab.view == ViewMode::Columns && tab.place().folder().is_some() && !tab.is_searching()
+    }
+
     /// The arrows. In the list, left and right close and open folders.
     fn move_by(&mut self, x: isize, y: isize, extend: bool, cx: &mut Context<Self>) {
         let columns = self.grid_columns.get().max(1) as isize;
         let delta = match self.tab().state.view {
             ViewMode::Icons => x + y * columns,
             ViewMode::Gallery => x + y,
-            ViewMode::Columns if x < 0 => {
+            ViewMode::Columns if x < 0 && self.in_columns() => {
                 self.go_up(cx);
                 return;
             }
-            ViewMode::Columns if x > 0 => {
+            ViewMode::Columns if x > 0 && self.in_columns() => {
                 let entries = self.tab().state.selected_entries();
                 if let [entry] = entries.as_slice()
                     && entry.is_folder()

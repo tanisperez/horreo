@@ -47,6 +47,8 @@ pub struct Tab {
     expanded: HashSet<PathBuf>,
     rows: Rc<Vec<Row>>,
     pub selection: Selection,
+    /// The view to go back to when the search ends. The entries are its matches meanwhile.
+    searching: Option<ViewMode>,
     /// What to select as soon as it is listed: a new folder, a pasted file, the folder left.
     pending: Vec<PathBuf>,
 }
@@ -67,8 +69,31 @@ impl Tab {
             expanded: HashSet::new(),
             rows: Rc::default(),
             selection: Selection::default(),
+            searching: None,
             pending: Vec::new(),
         }
+    }
+
+    /// The matches of a search take the place of the files, in a list.
+    pub fn start_search(&mut self) {
+        if self.searching.is_none() {
+            self.searching = Some(self.view);
+            self.view = ViewMode::List;
+            self.entered();
+            self.set_entries(Vec::new());
+        }
+    }
+
+    /// Back to the files, which must be listed again.
+    pub fn end_search(&mut self) {
+        if let Some(view) = self.searching.take() {
+            self.view = view;
+            self.entered();
+        }
+    }
+
+    pub fn is_searching(&self) -> bool {
+        self.searching.is_some()
     }
 
     pub fn place(&self) -> &Place {
@@ -85,6 +110,7 @@ impl Tab {
 
     /// Goes to another place. Returns whether it changed, and then it must be listed.
     pub fn go(&mut self, place: Place) -> bool {
+        self.end_search();
         let left = self.place().folder().map(Path::to_path_buf);
         let moved = self.history.go(place);
         // The folder left may be a column now: what it has is already known.
@@ -100,6 +126,7 @@ impl Tab {
 
     /// Back or forward. The folder left is selected when it is inside the one shown.
     pub fn step(&mut self, forward: bool) -> bool {
+        self.end_search();
         let left = self.place().folder().map(Path::to_path_buf);
         let moved = match forward {
             true => self.history.go_forward(),
@@ -426,6 +453,18 @@ mod tests {
         tab.set_view(ViewMode::List);
         assert_eq!(tab.toggle_expanded(Path::new("/x/Docs")), None);
         assert_eq!(names(&tab), ["Docs", "a.txt", "b.txt"]);
+    }
+
+    #[test]
+    fn a_search_takes_the_place_of_the_files_until_it_ends() {
+        let mut tab = tab(ViewMode::Icons);
+        tab.start_search();
+        assert_eq!((tab.view, tab.rows().len()), (ViewMode::List, 0));
+        tab.set_entries(vec![entry("/x/Docs/deep.txt", EntryKind::File)]);
+        assert_eq!(tab.rows().len(), 1);
+        tab.go(Place::Folder("/x/Docs".into()));
+        assert!(!tab.is_searching());
+        assert_eq!(tab.view, ViewMode::Icons);
     }
 
     #[test]

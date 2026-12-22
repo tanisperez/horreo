@@ -18,6 +18,14 @@ pub fn support() -> Support {
     Support::Ready
 }
 
+pub fn can_save() -> bool {
+    true
+}
+
+pub fn connected() -> Vec<SmbAddress> {
+    Vec::new()
+}
+
 pub fn connected_path(address: &SmbAddress) -> Option<PathBuf> {
     // Asking would wait for the network: opening the path tells.
     address.share.as_ref()?;
@@ -37,13 +45,14 @@ pub fn connect(
         name,
         domain,
         password,
+        save,
     }) = credentials
     {
         let user = match domain.is_empty() {
             true => name.clone(),
             false => format!("{domain}\\{name}"),
         };
-        map(&address.mount().unc(), &user, password)?;
+        map(&address.mount().unc(), &user, password, *save)?;
     }
     let path = PathBuf::from(address.unc());
     open(&path)?;
@@ -64,18 +73,23 @@ fn open(path: &Path) -> Result<(), ConnectError> {
     }
 }
 
-/// Connects with a user and keeps it in the Credential Manager. The password goes through the
+/// Connects with a user, and with `save` keeps it in the Credential Manager. The password goes through the
 /// standard input: the arguments of a process can be read by others.
-fn map(unc: &str, user: &str, password: &str) -> Result<(), ConnectError> {
+fn map(unc: &str, user: &str, password: &str, save: bool) -> Result<(), ConnectError> {
     const SCRIPT: &str = "$ErrorActionPreference = 'Stop'; \
         [Console]::InputEncoding = [Text.Encoding]::UTF8; \
         $password = [Console]::In.ReadLine(); \
+        $save = $env:HORREO_SAVE -eq '1'; \
         try { New-SmbMapping -RemotePath $env:HORREO_UNC -UserName $env:HORREO_USER \
-        -Password $password -SaveCredentials -Persistent $true | Out-Null } \
+        -Password $password -SaveCredentials:$save -Persistent $save | Out-Null } \
         catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }";
     let output = powershell(
         SCRIPT,
-        &[("HORREO_UNC", unc), ("HORREO_USER", user)],
+        &[
+            ("HORREO_UNC", unc),
+            ("HORREO_USER", user),
+            ("HORREO_SAVE", if save { "1" } else { "0" }),
+        ],
         password,
     )?;
     match output {

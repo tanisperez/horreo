@@ -1,0 +1,237 @@
+# Finding files, the palette and the shortcuts sheet. Rules and glossary: docs/i18n.md
+_version: 2
+"filter.folder":
+  en: "Folder"
+  es: "Carpeta"
+  gl: "Cartafol"
+  it: "Cartella"
+"filter.document":
+  en: "Document"
+  es: "Documento"
+  gl: "Documento"
+  it: "Documento"
+"filter.image":
+  en: "Image"
+  es: "Imagen"
+  gl: "Imaxe"
+  it: "Immagine"
+"filter.audio":
+  en: "Audio"
+  es: "Audio"
+  gl: "Audio"
+  it: "Audio"
+"filter.video":
+  en: "Video"
+  es: "Vídeo"
+  gl: "Vídeo"
+  it: "Video"
+"filter.archive":
+  en: "Archive"
+  es: "Comprimido"
+  gl: "Comprimido"
+  it: "Archivio"
+"filter.code":
+  en: "Code"
+  es: "Código"
+  gl: "Código"
+  it: "Codice"
+"filter.today":
+  en: "Today"
+  es: "Hoy"
+  gl: "Hoxe"
+  it: "Oggi"
+"filter.week":
+  en: "Last 7 days"
+  es: "Últimos 7 días"
+  gl: "Últimos 7 días"
+  it: "Ultimi 7 giorni"
+"filter.month":
+  en: "This month"
+  es: "Este mes"
+  gl: "Este mes"
+  it: "Questo mese"
+"filter.year":
+  en: "This year"
+  es: "Este año"
+  gl: "Este ano"
+  it: "Quest'anno"
+"find.placeholder":
+  en: "Find by name"
+  es: "Buscar por nombre"
+  gl: "Buscar por nome"
+  it: "Cerca per nome"
+"find.home":
+  en: "Home and subfolders"
+  es: "Inicio y subcarpetas"
+  gl: "Inicio e subcartafoles"
+  it: "Home e sottocartelle"
+"find.scope":
+  en: "Look in"
+  es: "Buscar en"
+  gl: "Buscar en"
+  it: "Cerca in"
+"find.filter":
+  en: "Filter"
+  es: "Filtro"
+  gl: "Filtro"
+  it: "Filtro"
+"find.folder":
+  en: "Folder"
+  es: "Carpeta"
+  gl: "Cartafol"
+  it: "Cartella"
+"find.results.one":
+  en: "%{count} result"
+  es: "%{count} resultado"
+  gl: "%{count} resultado"
+  it: "%{count} risultato"
+"find.results.other":
+  en: "%{count} results"
+  es: "%{count} resultados"
+  gl: "%{count} resultados"
+  it: "%{count} risultati"
+"find.running":
+  en: "searching..."
+  es: "buscando..."
+  gl: "buscando..."
+  it: "ricerca in corso..."
+"find.finished":
+  en: "search finished"
+  es: "búsqueda terminada"
+  gl: "busca rematada"
+  it: "ricerca terminata"
+"find.limited":
+  en: "only the first %{count} are shown"
+  es: "solo se muestran los primeros %{count}"
+  gl: "só se mostran os primeiros %{count}"
+  it: "sono mostrati solo i primi %{count}"
+"find.start":
+  en: "Find files"
+  es: "Buscar archivos"
+  gl: "Buscar ficheiros"
+  it: "Cerca file"
+"find.start_detail":
+  en: "Type part of a name. Subfolders are included."
+  es: "Escribe parte de un nombre. Se incluyen las subcarpetas."
+  gl: "Escribe parte dun nome. Inclúense os subcartafoles."
+  it: "Scrivi parte di un nome. Le sottocartelle sono incluse."
+"find.running_title":
+  en: "Searching"
+  es: "Buscando"
+  gl: "Buscando"
+  it: "Ricerca in corso"
+"find.running_detail":
+  en: "The results show as they are found."
+  es: "Los resultados aparecen según se encuentran."
+  gl: "Os resultados aparecen segundo se atopan."
+  it: "I risultati compaiono man mano che vengono trovati."
+"find.nothing":
+  en: "Nothing found"
+  es: "No se ha encontrado nada"
+  gl: "Non se atopou nada"
+  it: "Nessun risultato"
+"find.nothing_detail":
+  en: "Try another name, or look in more folders."
+  es: "Prueba con otro nombre o busca en más carpetas."
+  gl: "Proba con outro nome ou busca en máis cartafoles."
+  it: "Prova con un altro nome o cerca in altre cartelle."
+"palette.recents":
+  en: "Recent folders"
+  es: "Carpetas recientes"
+  gl: "Cartafoles recentes"
+  it: "Cartelle recenti"
+"palette.files":
+  en: "Files and folders"
+  es: "Archivos y carpetas"
+  gl: "Ficheiros e cartafoles"
+  it: "File e cartelle"
+"palette.actions":
+  en: "Actions"
+  es: "Acciones"
+  gl: "Accións"
+  it: "Azioni"
+"palette.find":
+  en: "Find \"%{text}\" in this folder and its subfolders"
+  es: "Buscar \"%{text}\" en esta carpeta y sus subcarpetas"
+  gl: "Buscar \"%{text}\" neste cartafol e os seus subcartafoles"
+  it: "Cerca \"%{text}\" in questa cartella e nelle sottocartelle"
+"action.find":
+  en: "Find files"
+  es: "Buscar archivos"
+  gl: "Buscar ficheiros"
+  it: "Cerca file"
+"action.palette":
+  en: "Search files and actions"
+  es: "Buscar archivos y acciones"
+  gl: "Buscar ficheiros e accións"
+  it: "Cerca file e azioni"
+"action.new_window":
+  en: "New window"
+  es: "Nueva ventana"
+  gl: "Nova xanela"
+  it: "Nuova finestra"
+"action.close_tab":
+  en: "Close tab"
+  es: "Cerrar pestaña"
+  gl: "Pechar lapela"
+  it: "Chiudi scheda"
+"action.next_tab":
+  en: "Next tab"
+  es: "Pestaña siguiente"
+  gl: "Lapela seguinte"
+  it: "Scheda successiva"
+"action.previous_tab":
+  en: "Previous tab"
+  es: "Pestaña anterior"
+  gl: "Lapela anterior"
+  it: "Scheda precedente"
+"action.go_home":
+  en: "Go to the home folder"
+  es: "Ir a Inicio"
+  gl: "Ir a Inicio"
+  it: "Vai alla Home"
+"action.go_up":
+  en: "Go to the folder above"
+  es: "Subir una carpeta"
+  gl: "Subir un cartafol"
+  it: "Vai alla cartella superiore"
+"action.go_to_path":
+  en: "Go to a path"
+  es: "Ir a una ruta"
+  gl: "Ir a unha ruta"
+  it: "Vai a un percorso"
+"action.shortcuts":
+  en: "Keyboard shortcuts"
+  es: "Atajos de teclado"
+  gl: "Atallos de teclado"
+  it: "Scorciatoie da tastiera"
+"action.whats_new":
+  en: "What's new"
+  es: "Novedades"
+  gl: "Novidades"
+  it: "Novità"
+"action.check_updates":
+  en: "Check for updates"
+  es: "Buscar actualizaciones"
+  gl: "Buscar actualizacións"
+  it: "Cerca aggiornamenti"
+"action.eject":
+  en: "Eject"
+  es: "Expulsar"
+  gl: "Expulsar"
+  it: "Espelli"
+"shortcuts.files":
+  en: "Files"
+  es: "Archivos"
+  gl: "Ficheiros"
+  it: "File"
+"shortcuts.places":
+  en: "Places"
+  es: "Lugares"
+  gl: "Lugares"
+  it: "Posizioni"
+"shortcuts.window":
+  en: "Window"
+  es: "Ventana"
+  gl: "Xanela"
+  it: "Finestra"

@@ -42,6 +42,8 @@ pub enum Credentials {
         /// Empty for the one the server expects.
         domain: String,
         password: String,
+        /// Whether the system keeps the password for the next time.
+        save: bool,
     },
 }
 
@@ -94,6 +96,16 @@ pub fn connect(
     system::connect(address, credentials)
 }
 
+/// Whether the system can keep passwords.
+pub fn can_save() -> bool {
+    system::can_save()
+}
+
+/// The shares that are connected now. Empty on Windows, which connects by itself when needed.
+pub fn connected() -> Vec<SmbAddress> {
+    system::connected()
+}
+
 /// Disconnects a share.
 pub fn disconnect(address: &SmbAddress) -> Result<(), ConnectError> {
     system::disconnect(address)
@@ -122,6 +134,7 @@ mod tests {
             name: "ana".into(),
             domain: String::new(),
             password: "secret".into(),
+            save: false,
         };
         assert_eq!(format!("{credentials:?}"), "User(..)");
     }

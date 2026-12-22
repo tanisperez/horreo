@@ -10,11 +10,21 @@ _version: 2
   es: "Apariencia"
   gl: "Aparencia"
   it: "Aspetto"
-"settings.category.folders":
-  en: "Folders"
-  es: "Carpetas"
-  gl: "Cartafoles"
-  it: "Cartelle"
+"settings.category.views":
+  en: "Views"
+  es: "Vistas"
+  gl: "Vistas"
+  it: "Viste"
+"settings.category.sidebar":
+  en: "Side bar"
+  es: "Barra lateral"
+  gl: "Barra lateral"
+  it: "Barra laterale"
+"settings.category.network":
+  en: "Network"
+  es: "Red"
+  gl: "Rede"
+  it: "Rete"
 "settings.category.system":
   en: "System"
   es: "Sistema"
@@ -25,3 +35,208 @@ _version: 2
   es: "Acerca de"
   gl: "Acerca de"
   it: "Informazioni"
+"settings.reset":
+  en: "Reset values"
+  es: "Restablecer valores"
+  gl: "Restablecer valores"
+  it: "Ripristina valori"
+"settings.open_file":
+  en: "Open file"
+  es: "Abrir archivo"
+  gl: "Abrir ficheiro"
+  it: "Apri file"
+"settings.mode":
+  en: "Mode"
+  es: "Modo"
+  gl: "Modo"
+  it: "Modalità"
+"settings.color_theme":
+  en: "Color theme"
+  es: "Tema de color"
+  gl: "Tema de cor"
+  it: "Tema di colore"
+"settings.language":
+  en: "Language"
+  es: "Idioma"
+  gl: "Idioma"
+  it: "Lingua"
+"settings.language_detail":
+  en: "The system's one, if available"
+  es: "El del sistema, si está disponible"
+  gl: "O do sistema, se está dispoñible"
+  it: "Quella del sistema, se disponibile"
+"settings.automatic":
+  en: "Automatic"
+  es: "Automático"
+  gl: "Automático"
+  it: "Automatica"
+"settings.font":
+  en: "Font"
+  es: "Tipo de letra"
+  gl: "Tipo de letra"
+  it: "Carattere"
+"settings.font_bundled":
+  en: "%{name} (bundled)"
+  es: "%{name} (incluida)"
+  gl: "%{name} (incluída)"
+  it: "%{name} (incluso)"
+"settings.font_size":
+  en: "Text size"
+  es: "Tamaño de la letra"
+  gl: "Tamaño da letra"
+  it: "Dimensione del testo"
+"settings.themed_folders":
+  en: "Folders in the color of the theme"
+  es: "Carpetas del color del tema"
+  gl: "Cartafoles da cor do tema"
+  it: "Cartelle del colore del tema"
+"settings.themed_folders_detail":
+  en: "Otherwise they are blue in every theme"
+  es: "Si no, son azules en todos los temas"
+  gl: "Se non, son azuis en todos os temas"
+  it: "Altrimenti sono blu in tutti i temi"
+"settings.rounded_corners":
+  en: "Rounded window corners"
+  es: "Esquinas de la ventana redondeadas"
+  gl: "Esquinas da xanela redondeadas"
+  it: "Angoli della finestra arrotondati"
+"settings.view":
+  en: "View of new tabs"
+  es: "Vista de las pestañas nuevas"
+  gl: "Vista das lapelas novas"
+  it: "Vista delle nuove schede"
+"settings.view_detail":
+  en: "The last one chosen in the title bar"
+  es: "La última elegida en la barra de título"
+  gl: "A última elixida na barra de título"
+  it: "L'ultima scelta nella barra del titolo"
+"settings.confirm_trash":
+  en: "Ask before moving to the trash"
+  es: "Preguntar antes de mover a la papelera"
+  gl: "Preguntar antes de mover ao lixo"
+  it: "Chiedi prima di spostare nel cestino"
+"settings.confirm_trash_detail":
+  en: "Deleting for good always asks"
+  es: "Eliminar definitivamente siempre pregunta"
+  gl: "Eliminar definitivamente sempre pregunta"
+  it: "L'eliminazione definitiva chiede sempre"
+"settings.no_favorites":
+  en: "Right click a folder to add it to the favorites."
+  es: "Haz clic derecho en una carpeta para añadirla a los favoritos."
+  gl: "Fai clic dereito nun cartafol para engadilo aos favoritos."
+  it: "Fai clic destro su una cartella per aggiungerla ai preferiti."
+"settings.servers":
+  en: "Servers"
+  es: "Servidores"
+  gl: "Servidores"
+  it: "Server"
+"settings.no_servers":
+  en: "There are no servers in the side bar."
+  es: "No hay servidores en la barra lateral."
+  gl: "Non hai servidores na barra lateral."
+  it: "Non ci sono server nella barra laterale."
+"settings.gvfs_ready":
+  en: "Installed. Shared folders can be opened."
+  es: "Instalado. Se pueden abrir carpetas compartidas."
+  gl: "Instalado. Pódense abrir cartafoles compartidos."
+  it: "Installato. È possibile aprire cartelle condivise."
+"settings.gvfs_missing":
+  en: "Not installed. Shared folders need it."
+  es: "No está instalado. Las carpetas compartidas lo necesitan."
+  gl: "Non está instalado. Os cartafoles compartidos precísano."
+  it: "Non installato. Serve per le cartelle condivise."
+"settings.gvfs_missing_smb":
+  en: "Installed without its SMB part (gvfs-smb)."
+  es: "Instalado sin su parte de SMB (gvfs-smb)."
+  gl: "Instalado sen a súa parte de SMB (gvfs-smb)."
+  it: "Installato senza la parte SMB (gvfs-smb)."
+"settings.system.file_manager":
+  en: "File manager of the desktop"
+  es: "Gestor de archivos del escritorio"
+  gl: "Xestor de ficheiros do escritorio"
+  it: "Gestore file del desktop"
+"settings.system.win_e":
+  en: "Open Hórreo with Windows + E"
+  es: "Abrir Hórreo con Windows + E"
+  gl: "Abrir Hórreo con Windows + E"
+  it: "Apri Hórreo con Windows + E"
+"settings.system.meta_e":
+  en: "Open Hórreo with Meta + E"
+  es: "Abrir Hórreo con Meta + E"
+  gl: "Abrir Hórreo con Meta + E"
+  it: "Apri Hórreo con Meta + E"
+"settings.system.shortcut_detail":
+  en: "In place of the file manager of the system"
+  es: "En lugar del gestor de archivos del sistema"
+  gl: "En lugar do xestor de ficheiros do sistema"
+  it: "Al posto del gestore file del sistema"
+"settings.system.folders":
+  en: "Open folders with Hórreo"
+  es: "Abrir las carpetas con Hórreo"
+  gl: "Abrir os cartafoles con Hórreo"
+  it: "Apri le cartelle con Hórreo"
+"settings.system.folders_detail":
+  en: "Also the ones other applications open"
+  es: "También las que abren otras aplicaciones"
+  gl: "Tamén os que abren outras aplicacións"
+  it: "Anche quelle aperte da altre applicazioni"
+"settings.system.not_installed":
+  en: "Install Hórreo first: the desktop only knows installed applications."
+  es: "Instala Hórreo primero: el escritorio solo conoce las aplicaciones instaladas."
+  gl: "Instala Hórreo primeiro: o escritorio só coñece as aplicacións instaladas."
+  it: "Installa prima Hórreo: il desktop conosce solo le applicazioni installate."
+"settings.system.failed":
+  en: "The desktop could not be changed: %{error}"
+  es: "No se ha podido cambiar el escritorio: %{error}"
+  gl: "Non se puido cambiar o escritorio: %{error}"
+  it: "Impossibile modificare il desktop: %{error}"
+"settings.system.unsupported":
+  en: "This desktop does not let an application change it."
+  es: "Este escritorio no permite que una aplicación lo cambie."
+  gl: "Este escritorio non permite que unha aplicación o cambie."
+  it: "Questo desktop non permette a un'applicazione di modificarlo."
+"settings.keyboard":
+  en: "Keyboard"
+  es: "Teclado"
+  gl: "Teclado"
+  it: "Tastiera"
+"settings.see_shortcuts":
+  en: "See them"
+  es: "Ver"
+  gl: "Ver"
+  it: "Mostra"
+"about.version":
+  en: "Version"
+  es: "Versión"
+  gl: "Versión"
+  it: "Versione"
+"about.design_system":
+  en: "Design system"
+  es: "Sistema de diseño"
+  gl: "Sistema de deseño"
+  it: "Design system"
+"about.updates":
+  en: "Updates"
+  es: "Actualizaciones"
+  gl: "Actualizacións"
+  it: "Aggiornamenti"
+"about.check":
+  en: "Check when it opens"
+  es: "Comprobar al abrir"
+  gl: "Comprobar ao abrir"
+  it: "Controlla all'apertura"
+"about.check_now":
+  en: "Check now"
+  es: "Comprobar ahora"
+  gl: "Comprobar agora"
+  it: "Controlla ora"
+"about.show_whats_new":
+  en: "Show what's new after an update"
+  es: "Mostrar las novedades tras actualizar"
+  gl: "Amosar as novidades tras actualizar"
+  it: "Mostra le novità dopo un aggiornamento"
+"about.notes":
+  en: "Open the notes"
+  es: "Abrir las notas"
+  gl: "Abrir as notas"
+  it: "Apri le note"

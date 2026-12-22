@@ -29,15 +29,19 @@ pub const ICON_SIZE_RANGE: RangeInclusive<f32> = 40.0..=160.0;
 pub enum SettingsCategory {
     #[default]
     Appearance,
-    Folders,
+    Views,
+    Sidebar,
+    Network,
     System,
     About,
 }
 
 impl SettingsCategory {
-    pub const ALL: [SettingsCategory; 4] = [
+    pub const ALL: [SettingsCategory; 6] = [
         SettingsCategory::Appearance,
-        SettingsCategory::Folders,
+        SettingsCategory::Views,
+        SettingsCategory::Sidebar,
+        SettingsCategory::Network,
         SettingsCategory::System,
         SettingsCategory::About,
     ];
@@ -46,7 +50,9 @@ impl SettingsCategory {
     pub fn label(self) -> String {
         match self {
             SettingsCategory::Appearance => t!("settings.category.appearance"),
-            SettingsCategory::Folders => t!("settings.category.folders"),
+            SettingsCategory::Views => t!("settings.category.views"),
+            SettingsCategory::Sidebar => t!("settings.category.sidebar"),
+            SettingsCategory::Network => t!("settings.category.network"),
             SettingsCategory::System => t!("settings.category.system"),
             SettingsCategory::About => t!("settings.category.about"),
         }

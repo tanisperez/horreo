@@ -10,6 +10,7 @@ use horreo_core::{Entry, EntryKind, Sorting};
 use horreo_fs::trash_bin::Trashed;
 use horreo_fs::watch::FolderWatcher;
 use horreo_fs::{list, places, trash_bin, watch};
+use horreo_net::{ConnectError, Credentials};
 use rust_i18n::t;
 
 use crate::state::launch::Target;
@@ -18,6 +19,7 @@ use crate::state::recents;
 use crate::state::settings::ViewMode;
 use crate::state::tab::{Listing, Tab};
 
+use super::network::{connect_error, share_entries};
 use super::root::{AppView, OpenTab};
 
 /// How long changes are gathered before listing again: a copy of a thousand files is one refresh
@@ -87,6 +89,7 @@ impl AppView {
     }
 
     pub(super) fn refresh_volumes(&mut self, cx: &mut Context<Self>) {
+        self.refresh_connected(cx);
         let list = cx.background_spawn(async { places::volumes() });
         cx.spawn(async move |this, cx| {
             let volumes = list.await;
@@ -131,8 +134,16 @@ impl AppView {
     /// Lists the place of the active tab.
     pub(super) fn list_place(&mut self, cx: &mut Context<Self>) {
         let tab = &self.tab().state;
+        // The matches of a search are not a listing.
+        if tab.is_searching() {
+            return;
+        }
         let (id, generation, place) = (tab.id, tab.generation, tab.place().clone());
-        let read = cx.background_spawn(async move { read_place(&place) });
+        let credentials = match &place {
+            Place::Server(address) => self.credentials(address),
+            Place::Folder(_) | Place::Trash => None,
+        };
+        let read = cx.background_spawn(async move { read_place(&place, credentials.as_ref()) });
         cx.spawn(async move |this, cx| {
             let result = read.await;
             let _ = this.update(cx, |view, cx| {
@@ -145,6 +156,7 @@ impl AppView {
                 }
                 let selecting = tab.state.is_selecting();
                 let was_ready = tab.state.listing == Listing::Ready;
+                let mut ask = None;
                 match result {
                     Ok(listed) => {
                         tab.state.set_entries(listed.entries);
@@ -159,9 +171,17 @@ impl AppView {
                         }
                         return;
                     }
-                    Err(Unlisted { message, .. }) => {
+                    Err(Unlisted {
+                        message, denied, ..
+                    }) => {
                         log::warn!("a place could not be listed: {message}");
-                        tab.state.set_failed(message);
+                        tab.state.set_failed(message.clone());
+                        if denied {
+                            ask = match tab.state.place() {
+                                Place::Server(address) => Some((address.clone(), message)),
+                                Place::Folder(_) | Place::Trash => None,
+                            };
+                        }
                     }
                 }
                 if std::mem::take(&mut view.select_first) {
@@ -169,6 +189,14 @@ impl AppView {
                 }
                 if selecting && !tab.state.is_selecting() {
                     view.scroll_to_cursor();
+                }
+                if let Some((address, message)) = ask {
+                    view.in_window(cx, |view, window, cx| {
+                        // Not over the dialog that already asks.
+                        if !window.has_active_dialog(cx) {
+                            view.open_connect(Some(address), Some(message), window, cx)
+                        }
+                    });
                 }
                 if let Some(path) = view.rename_when_listed.clone()
                     && view.tab().state.index_of(&path).is_some()
@@ -199,14 +227,28 @@ impl AppView {
 
     /// Takes the active tab to `place`.
     pub(super) fn go(&mut self, place: Place, cx: &mut Context<Self>) {
-        if self.tab_mut().state.go(place) {
+        let moved = self.tab_mut().state.go(place);
+        self.left_search(cx);
+        if moved {
             self.scroll_to_top();
             self.shown(cx);
         }
     }
 
+    /// Going to a place ends the search of the tab.
+    fn left_search(&mut self, cx: &mut Context<Self>) {
+        let tab = self.tab_mut();
+        if tab.find.is_some() && !tab.state.is_searching() {
+            tab.find = None;
+            self.list_place(cx);
+            cx.notify();
+        }
+    }
+
     pub(super) fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
-        if self.tab_mut().state.step(forward) {
+        let moved = self.tab_mut().state.step(forward);
+        self.left_search(cx);
+        if moved {
             self.scroll_to_top();
             self.shown(cx);
         }
@@ -243,6 +285,7 @@ impl AppView {
         let tab = OpenTab {
             state,
             scroll: UniformListScrollHandle::new(),
+            find: None,
         };
         let index = match self.tabs.is_empty() {
             true => 0,
@@ -267,10 +310,10 @@ impl AppView {
                 self.tab_mut().state.select_when_listed(vec![path]);
             }
             Target::Share(address) => {
-                self.open_tab(Place::Server(address), cx);
+                self.open_tab(Self::home(), cx);
+                self.open_share(address, window, cx);
             }
         }
-        let _ = window;
     }
 
     /// The + of the tabs: another one in the same place, as every file manager does with Ctrl+T.
@@ -346,6 +389,11 @@ impl AppView {
     ) {
         match (self.tab().state.place(), entry.kind) {
             (Place::Trash, _) => {}
+            (Place::Server(_), _) => {
+                if let Some(address) = Self::listed_share(&entry.path) {
+                    self.open_share(address, window, cx);
+                }
+            }
             (_, EntryKind::Folder) => self.go(Place::Folder(entry.path.clone()), cx),
             (_, EntryKind::File) => self.open_file(entry.path.clone(), window, cx),
         }
@@ -484,10 +532,12 @@ struct Unlisted {
     message: String,
     /// The closest folder above that exists, for a place that no longer does.
     closest: Option<PathBuf>,
+    /// A server that wants a user.
+    denied: bool,
 }
 
 /// Reads a place. Blocking.
-fn read_place(place: &Place) -> Result<Listed, Unlisted> {
+fn read_place(place: &Place, credentials: Option<&Credentials>) -> Result<Listed, Unlisted> {
     match place {
         Place::Folder(path) => list::read_folder(path)
             .map(|entries| Listed {
@@ -503,11 +553,13 @@ fn read_place(place: &Place) -> Result<Listed, Unlisted> {
                         .map(Path::to_path_buf),
                     _ => None,
                 },
+                denied: false,
             }),
         Place::Trash => {
             let items = trash_bin::list().map_err(|error| Unlisted {
                 message: error.to_string(),
                 closest: None,
+                denied: false,
             })?;
             Ok(Listed {
                 entries: items.iter().map(Trashed::entry).collect(),
@@ -517,6 +569,16 @@ fn read_place(place: &Place) -> Result<Listed, Unlisted> {
                     .collect(),
             })
         }
-        Place::Server(_) => Ok(Listed::default()),
+        Place::Server(address) => match horreo_net::shares(address, credentials) {
+            Ok(shares) => Ok(Listed {
+                entries: share_entries(shares),
+                trashed: Vec::new(),
+            }),
+            Err(error) => Err(Unlisted {
+                message: connect_error(&error),
+                closest: None,
+                denied: error == ConnectError::Denied,
+            }),
+        },
     }
 }

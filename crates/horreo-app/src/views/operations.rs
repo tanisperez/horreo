@@ -78,6 +78,9 @@ impl AppView {
     /// a network folder does not report its changes.
     pub(super) fn refresh_around(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
         self.changed(paths, cx);
+        if self.tab().find.is_some() {
+            self.recheck_found(cx);
+        }
         if *self.tab().state.place() == Place::Trash {
             self.list_place(cx);
         }
@@ -527,6 +530,24 @@ impl AppView {
                     let text = t!("trash.restore_failed", error = error.to_string());
                     Self::notify_error(text.into_owned(), window, cx);
                 }
+            });
+        })
+        .detach();
+    }
+
+    /// Empties the trash from anywhere: what it has is read first.
+    pub(super) fn empty_trash(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let read = cx.background_spawn(async { trash_bin::list() });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(items) = read.await else {
+                return;
+            };
+            let _ = this.update_in(cx, |view, window, cx| {
+                view.trashed = items
+                    .into_iter()
+                    .map(|item| (item.stored(), item))
+                    .collect();
+                view.confirm_purge(true, window, cx);
             });
         })
         .detach();
