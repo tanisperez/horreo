@@ -1,0 +1,54 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0-dev"
+publish = false
+license = "Apache-2.0"
+authors = ["Estanislao Pérez Nartallo <tanisperez@gmail.com>"]
+
+[workspace.dependencies]
+gpui-kit = "1.0.0"
+# The design system and standard components shared with ted, Postino, Vano and Nastro.
+telaio-ui = { git = "https://github.com/tanisperez/telaio", tag = "v0.56.0" }
+# The application shell: logging, command line pieces, language, numbers, paths, window bootstrap.
+telaio-app = { git = "https://github.com/tanisperez/telaio", tag = "v0.56.0" }
+serde = "1"
+thiserror = "2"
+toml = "1"
+log = "0.4"
+dirs = "6"
+# Already built by gpui-component (translations); same version.
+rust-i18n = "4.2"
+async-channel = "2.5"
+# The local time of the dates; telaio-app already builds it.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# Folder watching: the version gpui already builds.
+notify = "8.2"
+# The system trash, as Vano and ted.
+trash = "5"
+# The connected disks through a safe API on every system. Only its disk part.
+sysinfo = { version = "0.40", default-features = false, features = ["disk"] }
+pretty_assertions = "1.4"
+tempfile = "3"
+
+[workspace.lints.clippy]
+all = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# As in Postino: fat LTO, one codegen unit and stripped. Panics stay as unwind.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# gpui and the other dependencies are far too slow unoptimized (Postino #34).
+[profile.dev.package."*"]
+opt-level = 2

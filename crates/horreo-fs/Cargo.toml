@@ -1,0 +1,24 @@
+[package]
+name = "horreo-fs"
+description = "What Hórreo does on the disk: list, watch, copy, move, trash, search and the places of the computer. No gpui."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+horreo-core = { path = "../horreo-core" }
+dirs = { workspace = true }
+log = { workspace = true }
+notify = { workspace = true }
+sysinfo = { workspace = true }
+thiserror = { workspace = true }
+trash = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
