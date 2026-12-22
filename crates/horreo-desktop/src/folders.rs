@@ -21,7 +21,6 @@ mod linux {
     use std::fs;
     use std::io;
     use std::path::PathBuf;
-    use std::process::{Command, Stdio};
 
     use super::*;
     use crate::{DESKTOP_FILE, installed_entry};
@@ -65,11 +64,7 @@ mod linux {
         }
         // Written in place, not replaced: it may be a link to the user's dotfiles.
         fs::write(&path, with_handler(&read()?, on))?;
-        // KDE reads a cache of it. Other desktops do not have the tool.
-        let _ = Command::new("kbuildsycoca6")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        crate::refresh_catalogue();
         log::info!("folders open with Hórreo: {on}");
         Ok(())
     }

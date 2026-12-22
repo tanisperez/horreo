@@ -28,6 +28,8 @@ pub enum DesktopError {
     #[cfg(target_os = "linux")]
     #[error("the desktop did not answer: {0}")]
     Bus(#[from] zbus::Error),
+    #[error("the desktop kept its own shortcut")]
+    Ignored,
 }
 
 /// Whether one of the integrations is on.
@@ -37,6 +39,16 @@ pub enum State {
     Off,
     /// This system has no such thing.
     Unsupported,
+}
+
+/// Makes KDE read its catalogue of applications again. Other desktops do not have the tool.
+#[cfg(target_os = "linux")]
+fn refresh_catalogue() {
+    use std::process::{Command, Stdio};
+    let _ = Command::new("kbuildsycoca6")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 /// Where the desktop entry is, when Hórreo is installed.

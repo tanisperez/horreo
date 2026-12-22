@@ -24,6 +24,8 @@ pub fn set(on: bool) -> Result<(), DesktopError> {
 /// the service rewrites the file and would undo the change. It applies at once and saves it.
 #[cfg(target_os = "linux")]
 mod system {
+    use std::time::Duration;
+
     use zbus::blocking::{Connection, Proxy};
 
     use super::*;
@@ -38,6 +40,10 @@ mod system {
     const NO_AUTOLOADING: u32 = 0x4;
     /// `KGlobalAccel::MatchType::Equal`.
     const EQUAL: i32 = 0;
+
+    /// How long the service may take to see a new application.
+    const ATTEMPTS: u32 = 10;
+    const PAUSE: Duration = Duration::from_millis(300);
 
     /// A Qt key sequence: up to four keys, one after another.
     type Keys = (Vec<i32>,);
@@ -79,15 +85,31 @@ mod system {
             if installed_entry().is_none() {
                 return Err(DesktopError::NotInstalled);
             }
+            // The service ignores, without an error, an application it does not know: right after
+            // an install it is not in the catalogue of KDE yet.
+            crate::refresh_catalogue();
             // Only one application can have the keys: whoever has them lets go first.
-            for owner in owners()? {
-                if owner.2 != DESKTOP_FILE {
-                    set_keys(&service, &[&owner.2, &owner.0, &owner.3, &owner.1], &[])?;
-                }
+            let mut previous = owners()?;
+            previous.retain(|owner| owner.2 != DESKTOP_FILE);
+            for owner in &previous {
+                set_keys(&service, &names(owner), &[])?;
             }
             let horreo = [DESKTOP_FILE, LAUNCH, "Hórreo", "Hórreo"];
-            service.call::<_, _, ()>("doRegister", &(horreo.as_slice(),))?;
-            set_keys(&service, &horreo, &[META_E])
+            for attempt in 0..ATTEMPTS {
+                if attempt > 0 {
+                    std::thread::sleep(PAUSE);
+                }
+                service.call::<_, _, ()>("doRegister", &(horreo.as_slice(),))?;
+                set_keys(&service, &horreo, &[META_E])?;
+                if state_of(&owners()?) == State::On {
+                    return Ok(());
+                }
+            }
+            // Never leave the keys without an owner.
+            for owner in &previous {
+                set_keys(&service, &names(owner), &[META_E])?;
+            }
+            Err(DesktopError::Ignored)
         } else {
             if state_of(&owners()?) != State::On {
                 return Ok(());
@@ -97,6 +119,11 @@ mod system {
             service.call::<_, _, ()>("doRegister", &(dolphin.as_slice(),))?;
             set_keys(&service, &dolphin, &[META_E])
         }
+    }
+
+    /// The names of a shortcut as the other calls want them.
+    fn names(shortcut: &Shortcut) -> [&str; 4] {
+        [&shortcut.2, &shortcut.0, &shortcut.3, &shortcut.1]
     }
 
     fn state_of(owners: &[Shortcut]) -> State {
