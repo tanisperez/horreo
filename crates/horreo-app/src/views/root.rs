@@ -9,6 +9,7 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use horreo_fs::places::{self, UserFolder, Volume};
+use horreo_fs::trash_bin::Trashed;
 use horreo_fs::watch::FolderWatcher;
 use telaio_app::update::Updater;
 use telaio_ui::components::{Splitter, SplitterDrag, WorkspaceSwitcherState};
@@ -19,9 +20,11 @@ use crate::state::place::Place;
 use crate::state::recents::{self, Recents};
 use crate::state::settings::{Settings, ViewMode};
 use crate::state::tab::Tab;
+use crate::state::transfers::Transfers;
 use crate::theme::PaletteExt;
 use crate::theme::metrics::{SIDEBAR_WIDTH, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN};
 
+use super::operations::{Clip, Rename, UndoStep};
 use super::thumbnails::Thumbnails;
 
 /// A tab with where it is scrolled to.
@@ -54,6 +57,19 @@ pub struct AppView {
     pub(super) typed: (String, Option<Instant>),
     pub(super) icon_slider: Entity<telaio_ui::components::SliderState>,
     pub(super) updater: Entity<Updater>,
+    pub(super) transfers: Transfers,
+    pub(super) undo: Vec<UndoStep>,
+    pub(super) clip: Option<Clip>,
+    pub(super) rename: Option<Rename>,
+    /// A new folder, whose name is typed as soon as it shows.
+    pub(super) rename_when_listed: Option<PathBuf>,
+    /// The items under the pointer during a drag.
+    pub(super) dragging: Vec<PathBuf>,
+    /// What the trash holds, with where each item is kept.
+    pub(super) trashed: Vec<(PathBuf, Trashed)>,
+    /// The right button was pressed on an item, not on the empty part.
+    pub(super) menu_on_item: bool,
+    window: AnyWindowHandle,
     title: String,
     _activation: Subscription,
 }
@@ -97,6 +113,15 @@ impl AppView {
             typed: (String::new(), None),
             icon_slider: Self::new_icon_slider(settings.icon_size, window, cx),
             updater: Self::new_updater(settings.check_updates, cx),
+            transfers: Transfers::default(),
+            undo: Vec::new(),
+            clip: None,
+            rename: None,
+            rename_when_listed: None,
+            dragging: Vec::new(),
+            trashed: Vec::new(),
+            menu_on_item: false,
+            window: window.window_handle(),
             title: String::new(),
             settings,
             _activation: activation,
@@ -132,6 +157,20 @@ impl AppView {
 
     pub fn set_sidebar_width(&mut self, width: f32) {
         self.sidebar_width = width.clamp(SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX);
+    }
+
+    /// Runs `run` with the window, for what comes back without it.
+    pub(super) fn in_window(
+        &self,
+        cx: &mut Context<Self>,
+        run: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let (handle, weak) = (self.window, cx.weak_entity());
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = weak.update(cx, |view, cx| run(view, window, cx));
+            });
+        });
     }
 
     /// The width the files have, for the columns of the icon view.
@@ -261,6 +300,7 @@ impl Render for AppView {
             .on_action(
                 cx.listener(|this, _: &OpenTerminal, window, cx| this.open_terminal(window, cx)),
             )
+            .on_action(cx.listener(|this, _: &NewFolder, window, cx| this.new_folder(window, cx)))
             .child(title_bar)
             .child(main)
             .child(status_bar)

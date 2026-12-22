@@ -9,6 +9,7 @@ pub mod recents;
 pub mod selection;
 pub mod settings;
 pub mod tab;
+pub mod transfers;
 pub mod update;
 pub mod whats_new;
 pub mod window;

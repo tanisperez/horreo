@@ -50,6 +50,10 @@ actions!(
         /// Deletes for good, after asking.
         DeleteItems,
         Undo,
+        CompressItems,
+        /// Puts items of the trash back where they were.
+        RestoreItems,
+        EmptyTrash,
         CopyPath,
         OpenTerminal,
         ShowProperties,

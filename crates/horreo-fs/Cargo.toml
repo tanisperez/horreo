@@ -9,12 +9,14 @@ authors.workspace = true
 
 [dependencies]
 horreo-core = { path = "../horreo-core" }
+chrono = { workspace = true }
 dirs = { workspace = true }
 log = { workspace = true }
 notify = { workspace = true }
 sysinfo = { workspace = true }
 thiserror = { workspace = true }
 trash = { workspace = true }
+zip = { workspace = true }
 
 [dev-dependencies]
 pretty_assertions = { workspace = true }

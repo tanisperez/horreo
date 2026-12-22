@@ -34,6 +34,42 @@ pub struct Trashed {
 }
 
 #[cfg(any(windows, target_os = "linux"))]
+impl Trashed {
+    /// Where the trash keeps the file.
+    pub fn stored(&self) -> PathBuf {
+        let id = PathBuf::from(&self.item.id);
+        if cfg!(windows) {
+            return id;
+        }
+        // The id is `info/name.trashinfo`, and the file is `files/name`.
+        let files = id.parent().and_then(Path::parent).map(|p| p.join("files"));
+        match (files, id.file_stem()) {
+            (Some(files), Some(name)) => files.join(name),
+            _ => id,
+        }
+    }
+
+    /// The item as the views show it: under its old name, with the day it was deleted.
+    pub fn entry(&self) -> horreo_core::Entry {
+        let path = self.stored();
+        let stored = crate::list::read_entry(&path).ok();
+        let deleted = u64::try_from(self.deleted).ok();
+        horreo_core::Entry {
+            name: self.name.clone(),
+            kind: stored
+                .as_ref()
+                .map_or(horreo_core::EntryKind::File, |entry| entry.kind),
+            size: stored.as_ref().and_then(|entry| entry.size),
+            modified: deleted
+                .map(|seconds| std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds)),
+            hidden: false,
+            symlink: stored.is_some_and(|entry| entry.symlink),
+            path,
+        }
+    }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 mod contents {
     use super::*;
     use trash::os_limited;

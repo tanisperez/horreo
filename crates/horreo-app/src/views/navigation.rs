@@ -7,8 +7,9 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::*;
 use gpui_kit::*;
 use horreo_core::{Entry, EntryKind, Sorting};
+use horreo_fs::trash_bin::Trashed;
 use horreo_fs::watch::FolderWatcher;
-use horreo_fs::{list, places, watch};
+use horreo_fs::{list, places, trash_bin, watch};
 use rust_i18n::t;
 
 use crate::state::launch::Target;
@@ -47,7 +48,7 @@ impl AppView {
     }
 
     /// Lists again the folders on screen that `paths` belong to.
-    fn changed(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+    pub(super) fn changed(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
         for folder in self.shown_folders() {
             if paths.iter().any(|path| watch::affects(path, &folder)) {
                 self.list_folder(folder, cx);
@@ -134,15 +135,34 @@ impl AppView {
                     return;
                 }
                 let selecting = tab.state.is_selecting();
+                let was_ready = tab.state.listing == Listing::Ready;
                 match result {
-                    Ok(entries) => tab.state.set_entries(entries),
-                    Err(message) => {
+                    Ok(listed) => {
+                        tab.state.set_entries(listed.entries);
+                        if *tab.state.place() == Place::Trash {
+                            view.trashed = listed.trashed;
+                        }
+                    }
+                    Err(Unlisted { closest, .. }) if was_ready && closest.is_some() => {
+                        // It was deleted or renamed by someone: go to where it was.
+                        if let Some(folder) = closest {
+                            view.go(Place::Folder(folder), cx);
+                        }
+                        return;
+                    }
+                    Err(Unlisted { message, .. }) => {
                         log::warn!("a place could not be listed: {message}");
                         tab.state.set_failed(message);
                     }
                 }
                 if selecting && !tab.state.is_selecting() {
                     view.scroll_to_cursor();
+                }
+                if let Some(path) = view.rename_when_listed.clone()
+                    && view.tab().state.index_of(&path).is_some()
+                {
+                    view.rename_when_listed = None;
+                    view.in_window(cx, |view, window, cx| view.start_rename(path, window, cx));
                 }
                 cx.notify();
             });
@@ -440,10 +460,51 @@ impl AppView {
     }
 }
 
+/// The items of a place.
+#[derive(Default)]
+struct Listed {
+    entries: Vec<Entry>,
+    trashed: Vec<(PathBuf, Trashed)>,
+}
+
+/// Why a place could not be read.
+struct Unlisted {
+    message: String,
+    /// The closest folder above that exists, for a place that no longer does.
+    closest: Option<PathBuf>,
+}
+
 /// Reads a place. Blocking.
-fn read_place(place: &Place) -> Result<Vec<Entry>, String> {
+fn read_place(place: &Place) -> Result<Listed, Unlisted> {
     match place {
-        Place::Folder(path) => list::read_folder(path).map_err(|error| error.to_string()),
-        Place::Server(_) | Place::Trash => Ok(Vec::new()),
+        Place::Folder(path) => list::read_folder(path)
+            .map(|entries| Listed {
+                entries,
+                trashed: Vec::new(),
+            })
+            .map_err(|error| Unlisted {
+                message: error.to_string(),
+                closest: match error.kind() {
+                    std::io::ErrorKind::NotFound => path
+                        .ancestors()
+                        .find(|path| path.is_dir())
+                        .map(Path::to_path_buf),
+                    _ => None,
+                },
+            }),
+        Place::Trash => {
+            let items = trash_bin::list().map_err(|error| Unlisted {
+                message: error.to_string(),
+                closest: None,
+            })?;
+            Ok(Listed {
+                entries: items.iter().map(Trashed::entry).collect(),
+                trashed: items
+                    .into_iter()
+                    .map(|item| (item.stored(), item))
+                    .collect(),
+            })
+        }
+        Place::Server(_) => Ok(Listed::default()),
     }
 }

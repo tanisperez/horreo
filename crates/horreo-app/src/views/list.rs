@@ -155,7 +155,6 @@ impl AppView {
         let picture = self.thumbnail(entry, cx);
         let style = self.icon_style(LIST_ICON, cx);
         let hover = palette.hover;
-        let (press, click) = (entry.path.clone(), entry.clone());
         let detail = if selected {
             palette.fg
         } else {
@@ -170,7 +169,14 @@ impl AppView {
                 .text_size(px(12.0))
                 .text_color(detail)
         };
-        h_flex()
+        let name = match self.rename.as_ref().is_some_and(|r| r.path == entry.path) {
+            true => self.item_name(entry, cx),
+            false => div()
+                .truncate()
+                .child(entry.name.clone())
+                .into_any_element(),
+        };
+        let item = h_flex()
             .id(ElementId::Name(
                 entry.path.to_string_lossy().into_owned().into(),
             ))
@@ -220,17 +226,8 @@ impl AppView {
             )
             .when(columns.kind, |line| {
                 line.child(cell(LIST_KIND_WIDTH).child(format::kind(entry)))
-            })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event, window, cx| {
-                    this.press_item(&press, event, window, cx)
-                }),
-            )
-            .on_click(cx.listener(move |this, event, window, cx| {
-                this.click_item(&click, event, window, cx)
-            }))
-            .into_any_element()
+            });
+        self.interactive(item, entry, cx).into_any_element()
     }
 
     /// The arrow that opens a folder in place, or its room for a file.

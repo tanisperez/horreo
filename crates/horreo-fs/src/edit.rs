@@ -63,6 +63,27 @@ fn only_case_changes(path: &Path, target: &Path) -> bool {
         }
 }
 
+/// Deletes items for good, with all they hold, and returns the ones it could not. Links are
+/// deleted, never followed. The app asks first.
+pub fn delete(paths: &[PathBuf]) -> Vec<(PathBuf, io::Error)> {
+    paths
+        .iter()
+        .filter_map(|path| delete_one(path).err().map(|error| (path.clone(), error)))
+        .collect()
+}
+
+fn delete_one(path: &Path) -> io::Result<()> {
+    let kind = fs::symlink_metadata(path)?.file_type();
+    if kind.is_dir() {
+        return fs::remove_dir_all(path);
+    }
+    match fs::remove_file(path) {
+        // On Windows a link to a folder is removed as a folder.
+        Err(_) if cfg!(windows) && kind.is_symlink() => fs::remove_dir(path),
+        result => result,
+    }
+}
+
 /// Moves items back to where they were, last first. Stops at the first one whose place is taken
 /// or that is on another disk now.
 pub fn move_back(placed: &[(PathBuf, PathBuf)]) -> Result<(), EditError> {
@@ -83,6 +104,25 @@ pub fn move_back(placed: &[(PathBuf, PathBuf)]) -> Result<(), EditError> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn deleting_a_link_leaves_what_it_points_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("folder");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("a.txt"), "a").unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        let missing = dir.path().join("missing");
+        let failed = delete(&[link.clone(), missing.clone()]);
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].0, missing);
+        assert!(!link.exists());
+        assert!(folder.join("a.txt").exists());
+        assert!(delete(std::slice::from_ref(&folder)).is_empty());
+        assert!(!folder.exists());
+    }
 
     #[test]
     fn a_new_item_takes_a_free_name() {

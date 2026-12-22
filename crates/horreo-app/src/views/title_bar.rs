@@ -70,6 +70,7 @@ impl AppView {
                     .child(no_drag(self.render_switcher(&palette, cx)))
                     .child(div().flex_1())
                     .children(self.render_update_button(cx).map(no_drag))
+                    .children(self.render_transfers(cx).map(no_drag))
                     .when(!wide, |bar| {
                         bar.child(no_drag(
                             title_button("title-search", IconName::Search)

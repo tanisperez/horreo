@@ -24,6 +24,14 @@ pub enum Action {
     Move,
 }
 
+/// What dropping `source` on `folder` does without a key: a move inside a disk, a copy to another.
+pub fn drop_action(source: &Path, folder: &Path) -> Action {
+    match same_device(source, folder) {
+        true => Action::Move,
+        false => Action::Copy,
+    }
+}
+
 /// What to transfer, and the folder it goes into.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
@@ -100,6 +108,18 @@ impl Control {
         self.set_paused(false);
     }
 
+    /// Adds to what there is to do.
+    pub(crate) fn expect(&self, bytes: u64, files: u64) {
+        self.bytes_total.fetch_add(bytes, Ordering::Relaxed);
+        self.files_total.fetch_add(files, Ordering::Relaxed);
+    }
+
+    /// Adds to what is done.
+    pub(crate) fn advance(&self, bytes: u64, files: u64) {
+        self.bytes_done.fetch_add(bytes, Ordering::Relaxed);
+        self.files_done.fetch_add(files, Ordering::Relaxed);
+    }
+
     pub fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Relaxed)
     }
@@ -130,7 +150,7 @@ impl Control {
     }
 
     /// Waits while paused. `Err` once cancelled.
-    fn checkpoint(&self) -> Result<(), Stop> {
+    pub(crate) fn checkpoint(&self) -> Result<(), Stop> {
         let mut paused = self.paused.lock().unwrap_or_else(PoisonError::into_inner);
         while *paused {
             paused = self
@@ -151,7 +171,7 @@ impl Control {
 }
 
 /// Why one item stopped.
-enum Stop {
+pub(crate) enum Stop {
     Cancelled,
     Failed(io::Error),
 }
@@ -222,7 +242,7 @@ pub fn transfer(
 }
 
 /// The bytes and the files under `path`. Links are not followed.
-fn measure(path: &Path, control: &Control) -> (u64, u64) {
+pub(crate) fn measure(path: &Path, control: &Control) -> (u64, u64) {
     let Ok(metadata) = fs::symlink_metadata(path) else {
         return (0, 1);
     };

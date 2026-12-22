@@ -1,0 +1,242 @@
+# Copying, moving, renaming, the trash and their questions. Rules and glossary: docs/i18n.md
+_version: 2
+"open.default":
+  en: "%{name} (default)"
+  es: "%{name} (por defecto)"
+  gl: "%{name} (por defecto)"
+  it: "%{name} (predefinita)"
+"open.looking":
+  en: "Looking for applications..."
+  es: "Buscando aplicaciones..."
+  gl: "Buscando aplicacións..."
+  it: "Ricerca delle applicazioni..."
+"open.no_applications":
+  en: "No application opens it"
+  es: "Ninguna aplicación lo abre"
+  gl: "Ningunha aplicación o abre"
+  it: "Nessuna applicazione lo apre"
+"transfer.title":
+  en: "Transfers"
+  es: "Transferencias"
+  gl: "Transferencias"
+  it: "Trasferimenti"
+"transfer.clear":
+  en: "Clear finished"
+  es: "Limpiar terminadas"
+  gl: "Limpar rematadas"
+  it: "Rimuovi completati"
+"transfer.copying.one":
+  en: "Copying %{count} item to %{folder}"
+  es: "Copiando %{count} elemento a %{folder}"
+  gl: "Copiando %{count} elemento a %{folder}"
+  it: "Copia di %{count} elemento in %{folder}"
+"transfer.copying.other":
+  en: "Copying %{count} items to %{folder}"
+  es: "Copiando %{count} elementos a %{folder}"
+  gl: "Copiando %{count} elementos a %{folder}"
+  it: "Copia di %{count} elementi in %{folder}"
+"transfer.copied.one":
+  en: "%{count} item copied to %{folder}"
+  es: "%{count} elemento copiado a %{folder}"
+  gl: "%{count} elemento copiado a %{folder}"
+  it: "%{count} elemento copiato in %{folder}"
+"transfer.copied.other":
+  en: "%{count} items copied to %{folder}"
+  es: "%{count} elementos copiados a %{folder}"
+  gl: "%{count} elementos copiados a %{folder}"
+  it: "%{count} elementi copiati in %{folder}"
+"transfer.moving.one":
+  en: "Moving %{count} item to %{folder}"
+  es: "Moviendo %{count} elemento a %{folder}"
+  gl: "Movendo %{count} elemento a %{folder}"
+  it: "Spostamento di %{count} elemento in %{folder}"
+"transfer.moving.other":
+  en: "Moving %{count} items to %{folder}"
+  es: "Moviendo %{count} elementos a %{folder}"
+  gl: "Movendo %{count} elementos a %{folder}"
+  it: "Spostamento di %{count} elementi in %{folder}"
+"transfer.moved.one":
+  en: "%{count} item moved to %{folder}"
+  es: "%{count} elemento movido a %{folder}"
+  gl: "%{count} elemento movido a %{folder}"
+  it: "%{count} elemento spostato in %{folder}"
+"transfer.moved.other":
+  en: "%{count} items moved to %{folder}"
+  es: "%{count} elementos movidos a %{folder}"
+  gl: "%{count} elementos movidos a %{folder}"
+  it: "%{count} elementi spostati in %{folder}"
+"transfer.compressing":
+  en: "Compressing %{name}.zip"
+  es: "Comprimiendo %{name}.zip"
+  gl: "Comprimindo %{name}.zip"
+  it: "Compressione di %{name}.zip"
+"transfer.compressed":
+  en: "%{name}.zip created"
+  es: "%{name}.zip creado"
+  gl: "%{name}.zip creado"
+  it: "%{name}.zip creato"
+"transfer.done_of":
+  en: "%{done} of %{total}"
+  es: "%{done} de %{total}"
+  gl: "%{done} de %{total}"
+  it: "%{done} di %{total}"
+"transfer.paused":
+  en: "paused"
+  es: "en pausa"
+  gl: "en pausa"
+  it: "in pausa"
+"transfer.seconds_left":
+  en: "%{count} s left"
+  es: "quedan %{count} s"
+  gl: "quedan %{count} s"
+  it: "%{count} s rimanenti"
+"transfer.minutes_left":
+  en: "%{count} min left"
+  es: "quedan %{count} min"
+  gl: "quedan %{count} min"
+  it: "%{count} min rimanenti"
+"transfer.hours_left":
+  en: "%{count} h left"
+  es: "quedan %{count} h"
+  gl: "quedan %{count} h"
+  it: "%{count} h rimanenti"
+"transfer.finished":
+  en: "Finished"
+  es: "Terminado"
+  gl: "Rematado"
+  it: "Completato"
+"transfer.skipped.one":
+  en: "%{count} item skipped"
+  es: "%{count} elemento omitido"
+  gl: "%{count} elemento omitido"
+  it: "%{count} elemento ignorato"
+"transfer.skipped.other":
+  en: "%{count} items skipped"
+  es: "%{count} elementos omitidos"
+  gl: "%{count} elementos omitidos"
+  it: "%{count} elementi ignorati"
+"transfer.failed.one":
+  en: "%{count} item failed"
+  es: "Falló %{count} elemento"
+  gl: "Fallou %{count} elemento"
+  it: "%{count} elemento non riuscito"
+"transfer.failed.other":
+  en: "%{count} items failed"
+  es: "Fallaron %{count} elementos"
+  gl: "Fallaron %{count} elementos"
+  it: "%{count} elementi non riusciti"
+"transfer.pause":
+  en: "Pause"
+  es: "Pausar"
+  gl: "Pausar"
+  it: "Pausa"
+"transfer.resume":
+  en: "Resume"
+  es: "Reanudar"
+  gl: "Retomar"
+  it: "Riprendi"
+"conflict.title":
+  en: "\"%{name}\" already exists"
+  es: "Ya existe \"%{name}\""
+  gl: "Xa existe \"%{name}\""
+  it: "\"%{name}\" esiste già"
+"conflict.text":
+  en: "There is another item with the same name in %{folder}."
+  es: "En %{folder} hay otro elemento con el mismo nombre."
+  gl: "En %{folder} hai outro elemento co mesmo nome."
+  it: "In %{folder} c'è un altro elemento con lo stesso nome."
+"conflict.copying":
+  en: "The one being copied"
+  es: "El que se copia"
+  gl: "O que se copia"
+  it: "Quello da copiare"
+"conflict.moving":
+  en: "The one being moved"
+  es: "El que se mueve"
+  gl: "O que se move"
+  it: "Quello da spostare"
+"conflict.existing":
+  en: "The one already there"
+  es: "El que ya está"
+  gl: "O que xa está"
+  it: "Quello già presente"
+"conflict.newer":
+  en: "Newer"
+  es: "Más reciente"
+  gl: "Máis recente"
+  it: "Più recente"
+"conflict.all":
+  en: "Do the same with the other conflicts"
+  es: "Hacer lo mismo con los demás conflictos"
+  gl: "Facer o mesmo cos demais conflitos"
+  it: "Fai lo stesso con gli altri conflitti"
+"conflict.skip":
+  en: "Skip"
+  es: "Omitir"
+  gl: "Omitir"
+  it: "Ignora"
+"conflict.replace":
+  en: "Replace"
+  es: "Reemplazar"
+  gl: "Substituír"
+  it: "Sostituisci"
+"conflict.keep_both":
+  en: "Keep both"
+  es: "Conservar ambos"
+  gl: "Conservar ambos"
+  it: "Mantieni entrambi"
+"name.empty":
+  en: "The name is empty."
+  es: "El nombre está vacío."
+  gl: "O nome está baleiro."
+  it: "Il nome è vuoto."
+"name.character":
+  en: "The name has a character that is not allowed."
+  es: "El nombre tiene un carácter que no está permitido."
+  gl: "O nome ten un carácter que non está permitido."
+  it: "Il nome contiene un carattere non consentito."
+"name.reserved":
+  en: "The system reserves that name."
+  es: "El sistema reserva ese nombre."
+  gl: "O sistema reserva ese nome."
+  it: "Il sistema riserva quel nome."
+"name.taken":
+  en: "There is already an item with that name."
+  es: "Ya hay un elemento con ese nombre."
+  gl: "Xa hai un elemento con ese nome."
+  it: "Esiste già un elemento con quel nome."
+"trash.confirm":
+  en: "Move to the trash?"
+  es: "¿Mover a la papelera?"
+  gl: "Mover á papeleira?"
+  it: "Spostare nel cestino?"
+"trash.unavailable":
+  en: "The trash is not available here. Delete permanently?"
+  es: "Aquí no hay papelera. ¿Eliminar definitivamente?"
+  gl: "Aquí non hai papeleira. Eliminar definitivamente?"
+  it: "Qui il cestino non è disponibile. Eliminare definitivamente?"
+"trash.empty_confirm":
+  en: "Empty the trash?"
+  es: "¿Vaciar la papelera?"
+  gl: "Baleirar a papeleira?"
+  it: "Svuotare il cestino?"
+"trash.restore_failed":
+  en: "It could not be restored: %{error}"
+  es: "No se pudo restaurar: %{error}"
+  gl: "Non se puido restaurar: %{error}"
+  it: "Impossibile ripristinare: %{error}"
+"delete.confirm":
+  en: "Delete permanently?"
+  es: "¿Eliminar definitivamente?"
+  gl: "Eliminar definitivamente?"
+  it: "Eliminare definitivamente?"
+"delete.warning":
+  en: "This cannot be undone."
+  es: "Esta acción no se puede deshacer."
+  gl: "Esta acción non se pode desfacer."
+  it: "Questa azione non può essere annullata."
+"undo.failed":
+  en: "It could not be undone: %{error}"
+  es: "No se pudo deshacer: %{error}"
+  gl: "Non se puido desfacer: %{error}"
+  it: "Impossibile annullare: %{error}"

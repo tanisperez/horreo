@@ -27,6 +27,10 @@ dirs = "6"
 rust-i18n = "4.2"
 async-channel = "2.5"
 # The local time of the dates; telaio-app already builds it.
+# Compress: only what a plain .zip needs.
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs", "chrono"] }
+# The files of the clipboard: gpui only writes text to it.
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # Folder watching: the version gpui already builds.
 notify = "8.2"

@@ -45,8 +45,113 @@ _version: 2
   es: "Conectar a un servidor..."
   gl: "Conectar a un servidor..."
   it: "Connetti a un server..."
+"action.open":
+  en: "Open"
+  es: "Abrir"
+  gl: "Abrir"
+  it: "Apri"
+"action.open_in_tab":
+  en: "Open in a new tab"
+  es: "Abrir en una pestaña nueva"
+  gl: "Abrir nunha lapela nova"
+  it: "Apri in una nuova scheda"
+"action.open_with":
+  en: "Open with"
+  es: "Abrir con"
+  gl: "Abrir con"
+  it: "Apri con"
+"action.quick_look":
+  en: "Quick look"
+  es: "Vista rápida"
+  gl: "Vista rápida"
+  it: "Anteprima rapida"
+"action.cut":
+  en: "Cut"
+  es: "Cortar"
+  gl: "Cortar"
+  it: "Taglia"
+"action.copy":
+  en: "Copy"
+  es: "Copiar"
+  gl: "Copiar"
+  it: "Copia"
+"action.paste":
+  en: "Paste"
+  es: "Pegar"
+  gl: "Pegar"
+  it: "Incolla"
+"action.duplicate":
+  en: "Duplicate"
+  es: "Duplicar"
+  gl: "Duplicar"
+  it: "Duplica"
+"action.rename":
+  en: "Rename"
+  es: "Renombrar"
+  gl: "Renomear"
+  it: "Rinomina"
+"action.compress":
+  en: "Compress"
+  es: "Comprimir"
+  gl: "Comprimir"
+  it: "Comprimi"
+"action.trash":
+  en: "Move to the trash"
+  es: "Mover a la papelera"
+  gl: "Mover á papeleira"
+  it: "Sposta nel cestino"
+"action.delete":
+  en: "Delete permanently"
+  es: "Eliminar definitivamente"
+  gl: "Eliminar definitivamente"
+  it: "Elimina definitivamente"
+"action.restore":
+  en: "Restore"
+  es: "Restaurar"
+  gl: "Restaurar"
+  it: "Ripristina"
+"action.empty_trash":
+  en: "Empty the trash"
+  es: "Vaciar la papelera"
+  gl: "Baleirar a papeleira"
+  it: "Svuota il cestino"
+"action.properties":
+  en: "Properties"
+  es: "Propiedades"
+  gl: "Propiedades"
+  it: "Proprietà"
+"action.undo":
+  en: "Undo"
+  es: "Deshacer"
+  gl: "Desfacer"
+  it: "Annulla"
+"action.refresh":
+  en: "Refresh"
+  es: "Actualizar"
+  gl: "Actualizar"
+  it: "Aggiorna"
+"action.select_all":
+  en: "Select all"
+  es: "Seleccionar todo"
+  gl: "Seleccionar todo"
+  it: "Seleziona tutto"
+"action.add_favorite":
+  en: "Add to favorites"
+  es: "Añadir a favoritos"
+  gl: "Engadir a favoritos"
+  it: "Aggiungi ai preferiti"
+"action.remove_favorite":
+  en: "Remove from favorites"
+  es: "Quitar de favoritos"
+  gl: "Quitar de favoritos"
+  it: "Rimuovi dai preferiti"
 "search.hint":
   en: "Search files and actions"
   es: "Buscar archivos y acciones"
   gl: "Buscar ficheiros e accións"
   it: "Cerca file e azioni"
+"common.cancel":
+  en: "Cancel"
+  es: "Cancelar"
+  gl: "Cancelar"
+  it: "Annulla"

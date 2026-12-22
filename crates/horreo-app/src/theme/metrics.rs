@@ -36,6 +36,10 @@ pub const GRID_PADDING_X: f32 = 16.0;
 pub const GRID_PADDING_Y: f32 = 14.0;
 pub const CELL_TEXT_SIZE: f32 = 12.5;
 
+pub const TRANSFERS_WIDTH: f32 = 400.0;
+pub const CONFLICT_WIDTH: f32 = 560.0;
+pub const CONFLICT_ICON: f32 = 52.0;
+
 /// The list view.
 pub const LIST_ROW_HEIGHT: f32 = 30.0;
 pub const LIST_HEADER_HEIGHT: f32 = 32.0;

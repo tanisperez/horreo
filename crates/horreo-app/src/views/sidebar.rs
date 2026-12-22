@@ -210,20 +210,23 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let middle = place.clone();
-        side_row_frame(id, icon, label.into(), selected, cx)
-            .children(trailing)
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                match event.modifiers().secondary(cx) {
-                    true => this.open_tab(place.clone(), cx),
-                    false => this.go(place.clone(), cx),
-                }
-                this.focus.focus(window, cx);
-            }))
-            .on_mouse_down(
-                MouseButton::Middle,
-                cx.listener(move |this, _, _, cx| this.open_tab(middle.clone(), cx)),
-            )
-            .into_any_element()
+        let row = side_row_frame(id, icon, label.into(), selected, cx).children(trailing);
+        let row = match place.folder() {
+            Some(folder) => self.drop_target(row, folder, cx),
+            None => row,
+        };
+        row.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+            match event.modifiers().secondary(cx) {
+                true => this.open_tab(place.clone(), cx),
+                false => this.go(place.clone(), cx),
+            }
+            this.focus.focus(window, cx);
+        }))
+        .on_mouse_down(
+            MouseButton::Middle,
+            cx.listener(move |this, _, _, cx| this.open_tab(middle.clone(), cx)),
+        )
+        .into_any_element()
     }
 }
 

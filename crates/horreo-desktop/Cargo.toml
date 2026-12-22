@@ -8,6 +8,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+arboard = { workspace = true }
 dirs = { workspace = true }
 log = { workspace = true }
 thiserror = { workspace = true }

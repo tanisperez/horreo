@@ -40,7 +40,7 @@ fn folder_image(colors: FolderColors) -> Arc<Image> {
 fn page_image() -> Arc<Image> {
     static IMAGE: LazyLock<Arc<Image>> = LazyLock::new(|| {
         svg_image(
-            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 68"><path d="M9 7a5 5 0 0 1 5-5h25l16 16v43a5 5 0 0 1-5 5H14a5 5 0 0 1-5-5z" fill="#f6f7f9" stroke="#c3c7d0" stroke-width="1.5"/><path d="M39 2v11a5 5 0 0 0 5 5h11z" fill="#d5d8e0"/></svg>"##
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 68"><path d="M9 7a5 5 0 0 1 5-5h25l16 16v43a5 5 0 0 1-5 5H14a5 5 0 0 1-5-5z" fill="#f6f7f9" stroke="#c3c7d0" stroke-width="1.5"/><path d="M39 2v11a5 5 0 0 0 5 5h11z" fill="#d5d8e0"/><path d="M18 27h28M18 35h20" stroke="#dcdfe6" stroke-width="3" stroke-linecap="round"/></svg>"##
                 .to_string(),
         )
     });

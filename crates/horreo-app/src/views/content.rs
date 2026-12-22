@@ -5,6 +5,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::input::Input;
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -16,6 +18,7 @@ use crate::actions::*;
 use crate::state::place::Place;
 use crate::state::settings::ViewMode;
 use crate::state::tab::Listing;
+use crate::theme::PaletteExt;
 use crate::theme::folder::folder_colors;
 
 use super::item_icon::{IconStyle, user_folder_icon};
@@ -32,7 +35,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tab = &self.tab().state;
-        let files = match &tab.listing {
+        let content = match &tab.listing {
             Listing::Loading => div().size_full().into_any_element(),
             Listing::Failed(message) => EmptyState::new(t!("content.failed"))
                 .icon(IconName::FolderX)
@@ -46,9 +49,11 @@ impl AppView {
                 }
             },
         };
-        div()
+        let view = cx.entity();
+        let files = div()
             .id("files")
-            .key_context(FILES)
+            // While a name is typed the keys are for the text.
+            .when(self.rename.is_none(), |files| files.key_context(FILES))
             .track_focus(&self.focus)
             .relative()
             .flex_1()
@@ -93,7 +98,52 @@ impl AppView {
             .on_action(cx.listener(|this, _: &ExtendRight, _, cx| this.move_by(1, 0, true, cx)))
             .on_action(cx.listener(|this, _: &MoveFirst, _, cx| this.move_to_end(false, cx)))
             .on_action(cx.listener(|this, _: &MoveLast, _, cx| this.move_to_end(true, cx)))
-            .child(files)
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, _, window, cx| {
+                    this.focus.focus(window, cx);
+                    if !std::mem::take(&mut this.menu_on_item) {
+                        this.tab_mut().state.selection.clear();
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &RenameItem, window, cx| this.rename_selected(window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &CutItems, _, cx| this.copy_items(true, cx)))
+            .on_action(cx.listener(|this, _: &CopyItems, _, cx| this.copy_items(false, cx)))
+            .on_action(cx.listener(|this, _: &PasteItems, window, cx| this.paste_items(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &DuplicateItems, window, cx| {
+                    this.duplicate_items(window, cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &CompressItems, window, cx| this.compress_items(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &TrashItems, window, cx| this.trash_selected(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &DeleteItems, window, cx| this.delete_selected(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &RestoreItems, window, cx| this.restore_selected(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &EmptyTrash, window, cx| {
+                    this.confirm_purge(true, window, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &Undo, window, cx| this.undo_last(window, cx)))
+            .child(content);
+        let files = match self.tab().state.place().folder().map(Path::to_path_buf) {
+            Some(folder) => self.drop_target(files, &folder, cx),
+            None => files,
+        };
+        files
+            .context_menu(move |menu, window, cx| Self::item_menu(&view, menu, window, cx))
             .into_any_element()
     }
 
@@ -134,6 +184,76 @@ impl AppView {
             .iter()
             .find(|(_, folder)| folder == path)
             .map(|(folder, _)| user_folder_icon(*folder))
+    }
+
+    /// The right button on an item selects it, unless it already is, before the menu opens.
+    pub(super) fn press_for_menu(&mut self, path: &Path, cx: &mut Context<Self>) {
+        self.menu_on_item = true;
+        let tab = &mut self.tab_mut().state;
+        if !tab.selection.contains(path) {
+            tab.click(path, false, false);
+            cx.notify();
+        }
+    }
+
+    /// What every view gives its items: the clicks, the menu and the drag.
+    pub(super) fn interactive(
+        &self,
+        element: Stateful<Div>,
+        entry: &Entry,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let (press, menu, click) = (entry.path.clone(), entry.path.clone(), entry.clone());
+        let element = element
+            .when(self.is_cut(&entry.path), |item| item.opacity(0.5))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event, window, cx| {
+                    this.press_item(&press, event, window, cx)
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, _, _, cx| this.press_for_menu(&menu, cx)),
+            )
+            .on_click(cx.listener(move |this, event, window, cx| {
+                this.click_item(&click, event, window, cx)
+            }));
+        if self.tab().state.place().folder().is_none() {
+            return element;
+        }
+        let element = self.draggable(element, entry, cx);
+        match entry.is_folder() {
+            true => self.drop_target(element, &entry.path, cx),
+            false => element,
+        }
+    }
+
+    /// The name of an item, or its field while it is renamed.
+    pub(super) fn item_name(&self, entry: &Entry, cx: &mut Context<Self>) -> AnyElement {
+        let Some(rename) = self.rename.as_ref().filter(|r| r.path == entry.path) else {
+            return div()
+                .w_full()
+                .line_clamp(2)
+                .text_ellipsis()
+                .child(entry.name.clone())
+                .into_any_element();
+        };
+        div()
+            .id("rename")
+            .w_full()
+            .text_color(cx.palette().fg)
+            // The clicks and the menu are the ones of the text.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .capture_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    view.cancel_rename(window, cx);
+                }
+            }))
+            .child(Input::new(&rename.input).xsmall().w_full())
+            .into_any_element()
     }
 
     /// The press of the mouse on an item. One that is already selected waits for the release, so
@@ -201,7 +321,7 @@ impl AppView {
     fn type_to_select(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let modifiers = &keystroke.modifiers;
-        if modifiers.control || modifiers.alt || modifiers.platform {
+        if self.rename.is_some() || modifiers.control || modifiers.alt || modifiers.platform {
             return;
         }
         let Some(text) = keystroke.key_char.as_deref() else {

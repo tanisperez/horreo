@@ -3,8 +3,10 @@
 //!
 //! - [`shortcut`]: Win+E on Windows, Meta+E on KDE.
 //! - [`folders`]: which application opens a folder on Linux.
+//! - [`clipboard`]: the files copied here and in the other file managers.
 //! - [`open`]: other applications, and a terminal in a folder.
 
+pub mod clipboard;
 pub mod folders;
 pub mod open;
 pub mod shortcut;

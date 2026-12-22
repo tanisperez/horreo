@@ -83,8 +83,8 @@ impl AppView {
         let style = self.icon_style(icon, cx);
         let drawing = item_icon(entry, self.glyph(&entry.path), picture, &style);
         let hover = palette.hover;
-        let (press, click) = (entry.path.clone(), entry.clone());
-        v_flex()
+        let name = self.item_name(entry, cx);
+        let item = v_flex()
             .id(ElementId::Name(
                 entry.path.to_string_lossy().into_owned().into(),
             ))
@@ -114,23 +114,8 @@ impl AppView {
                     .justify_center()
                     .child(drawing),
             )
-            .child(
-                div()
-                    .w_full()
-                    .line_clamp(2)
-                    .text_ellipsis()
-                    .child(entry.name.clone()),
-            )
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event, window, cx| {
-                    this.press_item(&press, event, window, cx)
-                }),
-            )
-            .on_click(cx.listener(move |this, event, window, cx| {
-                this.click_item(&click, event, window, cx)
-            }))
-            .into_any_element()
+            .child(name);
+        self.interactive(item, entry, cx).into_any_element()
     }
 }
 
