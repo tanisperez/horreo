@@ -57,6 +57,9 @@ mod system {
     const LAUNCH: &str = "_launch";
     /// `KGlobalAccel::NoAutoloading`: take these keys, not the saved ones.
     const NO_AUTOLOADING: u32 = 0x4;
+    /// `KGlobalAccel::SetPresent`: listen to these keys now. Without it the service only saves
+    /// them, and they do nothing until the next session.
+    const SET_PRESENT: u32 = 0x2;
     /// `KGlobalAccel::MatchType::Equal`.
     const EQUAL: i32 = 0;
 
@@ -179,7 +182,8 @@ mod system {
     /// `action` is component, action and the names of both.
     fn set_keys(service: &Proxy<'_>, action: &[&str], keys: &[i32]) -> Result<(), DesktopError> {
         let keys: Vec<Keys> = keys.iter().map(|key| sequence(&[*key])).collect();
-        service.call::<_, _, Vec<Keys>>("setShortcutKeys", &(action, &keys, NO_AUTOLOADING))?;
+        let flags = SET_PRESENT | NO_AUTOLOADING;
+        service.call::<_, _, Vec<Keys>>("setShortcutKeys", &(action, &keys, flags))?;
         // Tells the running application too, when it has the component active.
         service.call::<_, _, ()>("setForeignShortcutKeys", &(action, &keys))?;
         Ok(())
