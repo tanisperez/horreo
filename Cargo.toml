@@ -35,6 +35,11 @@ sysinfo = { version = "0.40", default-features = false, features = ["disk"] }
 pretty_assertions = "1.4"
 tempfile = "3"
 
+# The shortcuts of KDE over D-Bus: the version gpui already builds.
+zbus = "5.19"
+# The registry through a safe API, as in ted and Vano.
+winreg = "0.56"
+
 [workspace.lints.clippy]
 all = "warn"
 unwrap_used = "warn"

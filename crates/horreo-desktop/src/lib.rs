@@ -1,0 +1,45 @@
+//! Hórreo as the file manager of the desktop. Every change is the user's own (no administrator),
+//! asked for in Settings, the command line or the Windows installer, and can be taken back:
+//!
+//! - [`shortcut`]: Win+E on Windows, Meta+E on KDE.
+//! - [`folders`]: which application opens a folder on Linux.
+//! - [`open`]: other applications, and a terminal in a folder.
+
+pub mod folders;
+pub mod open;
+pub mod shortcut;
+
+/// The desktop entry of Hórreo, which KDE and the MIME associations name.
+pub const DESKTOP_FILE: &str = "codes.tanis.horreo.desktop";
+
+/// Why the desktop could not be changed.
+#[derive(Debug, thiserror::Error)]
+pub enum DesktopError {
+    #[error("this desktop does not support it")]
+    Unsupported,
+    #[error("{DESKTOP_FILE} is not installed")]
+    NotInstalled,
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[cfg(target_os = "linux")]
+    #[error("the desktop did not answer: {0}")]
+    Bus(#[from] zbus::Error),
+}
+
+/// Whether one of the integrations is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    On,
+    Off,
+    /// This system has no such thing.
+    Unsupported,
+}
+
+/// Where the desktop entry is, when Hórreo is installed.
+#[cfg(target_os = "linux")]
+pub fn installed_entry() -> Option<std::path::PathBuf> {
+    open::data_folders()
+        .into_iter()
+        .map(|folder| folder.join("applications").join(DESKTOP_FILE))
+        .find(|path| path.exists())
+}
