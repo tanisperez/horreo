@@ -1,0 +1,87 @@
+# Places and the side bar. Rules and glossary: docs/i18n.md
+_version: 2
+"place.home":
+  en: "Home"
+  es: "Inicio"
+  gl: "Inicio"
+  it: "Home"
+"place.desktop":
+  en: "Desktop"
+  es: "Escritorio"
+  gl: "Escritorio"
+  it: "Scrivania"
+"place.documents":
+  en: "Documents"
+  es: "Documentos"
+  gl: "Documentos"
+  it: "Documenti"
+"place.downloads":
+  en: "Downloads"
+  es: "Descargas"
+  gl: "Descargas"
+  it: "Scaricati"
+"place.pictures":
+  en: "Pictures"
+  es: "Imágenes"
+  gl: "Imaxes"
+  it: "Immagini"
+"place.music":
+  en: "Music"
+  es: "Música"
+  gl: "Música"
+  it: "Musica"
+"place.videos":
+  en: "Videos"
+  es: "Vídeos"
+  gl: "Vídeos"
+  it: "Video"
+"place.trash":
+  en: "Trash"
+  es: "Papelera"
+  gl: "Papeleira"
+  it: "Cestino"
+"place.system":
+  en: "System"
+  es: "Sistema"
+  gl: "Sistema"
+  it: "Sistema"
+"place.disk":
+  en: "Local disk"
+  es: "Disco local"
+  gl: "Disco local"
+  it: "Disco locale"
+"sidebar.favorites":
+  en: "Favorites"
+  es: "Favoritos"
+  gl: "Favoritos"
+  it: "Preferiti"
+"sidebar.locations":
+  en: "Locations"
+  es: "Ubicaciones"
+  gl: "Localizacións"
+  it: "Posizioni"
+"sidebar.computer":
+  en: "This PC"
+  es: "Este equipo"
+  gl: "Este equipo"
+  it: "Questo PC"
+"sidebar.network":
+  en: "Network"
+  es: "Red"
+  gl: "Rede"
+  it: "Rete"
+"switcher.location":
+  en: "This folder"
+  es: "Esta carpeta"
+  gl: "Este cartafol"
+  it: "Questa cartella"
+"switcher.recents":
+  en: "Recent folders"
+  es: "Carpetas recientes"
+  gl: "Cartafoles recentes"
+  it: "Cartelle recenti"
+"switcher.placeholder":
+  en: "Filter or type a path"
+  es: "Filtrar o escribir una ruta"
+  gl: "Filtrar ou escribir unha ruta"
+  it: "Filtra o scrivi un percorso"

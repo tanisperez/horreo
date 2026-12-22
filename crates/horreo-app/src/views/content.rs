@@ -1,0 +1,233 @@
+//! The files: the chosen view, or why there is nothing to show. The keys and the clicks every
+//! view shares are here.
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::*;
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+use horreo_core::Entry;
+use rust_i18n::t;
+use telaio_ui::components::EmptyState;
+
+use crate::actions::*;
+use crate::state::place::Place;
+use crate::state::settings::ViewMode;
+use crate::state::tab::Listing;
+use crate::theme::folder::folder_colors;
+
+use super::item_icon::{IconStyle, user_folder_icon};
+use super::root::AppView;
+
+/// A pause this long while typing starts another name.
+const TYPING_PAUSE: Duration = Duration::from_millis(900);
+
+impl AppView {
+    /// Renders the files of the active tab.
+    pub(super) fn render_content(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tab = &self.tab().state;
+        let files = match &tab.listing {
+            Listing::Loading => div().size_full().into_any_element(),
+            Listing::Failed(message) => EmptyState::new(t!("content.failed"))
+                .icon(IconName::FolderX)
+                .description(message.clone())
+                .into_any_element(),
+            Listing::Ready if tab.rows().is_empty() => self.render_empty(),
+            Listing::Ready => match tab.view {
+                ViewMode::Icons => self.render_grid(window, cx).into_any_element(),
+                ViewMode::List | ViewMode::Columns | ViewMode::Gallery => {
+                    self.render_list(window, cx).into_any_element()
+                }
+            },
+        };
+        div()
+            .id("files")
+            .key_context(FILES)
+            .track_focus(&self.focus)
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    this.focus.focus(window, cx);
+                    if !event.modifiers.secondary(cx) && !event.modifiers.shift {
+                        this.tab_mut().state.selection.clear();
+                        cx.notify();
+                    }
+                }),
+            )
+            // The side buttons of the mouse, as in a browser.
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|this, _, _, cx| this.step(false, cx)),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|this, _, _, cx| this.step(true, cx)),
+            )
+            .on_key_down(cx.listener(Self::type_to_select))
+            .on_action(cx.listener(|this, _: &OpenItem, window, cx| this.open_selected(window, cx)))
+            .on_action(cx.listener(|this, _: &SelectAll, _, cx| {
+                this.tab_mut().state.select_all();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
+                this.tab_mut().state.selection.clear();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &MoveUp, _, cx| this.move_by(0, -1, false, cx)))
+            .on_action(cx.listener(|this, _: &MoveDown, _, cx| this.move_by(0, 1, false, cx)))
+            .on_action(cx.listener(|this, _: &MoveLeft, _, cx| this.move_by(-1, 0, false, cx)))
+            .on_action(cx.listener(|this, _: &MoveRight, _, cx| this.move_by(1, 0, false, cx)))
+            .on_action(cx.listener(|this, _: &ExtendUp, _, cx| this.move_by(0, -1, true, cx)))
+            .on_action(cx.listener(|this, _: &ExtendDown, _, cx| this.move_by(0, 1, true, cx)))
+            .on_action(cx.listener(|this, _: &ExtendLeft, _, cx| this.move_by(-1, 0, true, cx)))
+            .on_action(cx.listener(|this, _: &ExtendRight, _, cx| this.move_by(1, 0, true, cx)))
+            .on_action(cx.listener(|this, _: &MoveFirst, _, cx| this.move_to_end(false, cx)))
+            .on_action(cx.listener(|this, _: &MoveLast, _, cx| this.move_to_end(true, cx)))
+            .child(files)
+            .into_any_element()
+    }
+
+    fn render_empty(&self) -> AnyElement {
+        let (icon, title, description) = match self.tab().state.place() {
+            Place::Trash => (
+                IconName::Trash,
+                t!("content.trash_empty"),
+                t!("content.trash_empty_detail"),
+            ),
+            _ => (
+                IconName::FolderOpen,
+                t!("content.empty"),
+                t!("content.empty_detail"),
+            ),
+        };
+        EmptyState::new(title)
+            .icon(icon)
+            .description(description)
+            .into_any_element()
+    }
+
+    /// The style of the icons at `size`, in the colors of the theme.
+    pub(super) fn icon_style(&self, size: f32, cx: &App) -> IconStyle {
+        let theme = match self.settings.themed_folders {
+            true => self.settings.color_theme,
+            false => telaio_ui::ColorTheme::BlueMoon,
+        };
+        IconStyle {
+            folder: folder_colors(theme, cx.theme().is_dark()),
+            size,
+        }
+    }
+
+    /// The symbol of a folder that is one of the user's standard ones.
+    pub(super) fn glyph(&self, path: &Path) -> Option<IconName> {
+        self.user_folders
+            .iter()
+            .find(|(_, folder)| folder == path)
+            .map(|(folder, _)| user_folder_icon(*folder))
+    }
+
+    /// The press of the mouse on an item. One that is already selected waits for the release, so
+    /// several can be dragged.
+    pub(super) fn press_item(
+        &mut self,
+        path: &Path,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.stop_propagation();
+        self.focus.focus(window, cx);
+        let (toggle, extend) = (event.modifiers.secondary(cx), event.modifiers.shift);
+        let tab = &mut self.tab_mut().state;
+        if toggle || extend || !tab.selection.contains(path) {
+            tab.click(path, toggle, extend);
+            cx.notify();
+        }
+    }
+
+    /// The click on an item: a double one opens it, a plain one leaves only it selected.
+    pub(super) fn click_item(
+        &mut self,
+        entry: &Entry,
+        event: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let modifiers = event.modifiers();
+        if event.click_count() == 2 {
+            self.open_entry(entry, window, cx);
+        } else if !modifiers.secondary(cx) && !modifiers.shift {
+            self.tab_mut().state.click(&entry.path, false, false);
+            cx.notify();
+        }
+    }
+
+    /// The arrows. In the list, left and right close and open folders.
+    fn move_by(&mut self, x: isize, y: isize, extend: bool, cx: &mut Context<Self>) {
+        let columns = self.grid_columns.get().max(1) as isize;
+        let delta = match self.tab().state.view {
+            ViewMode::Icons => x + y * columns,
+            ViewMode::Gallery => x + y,
+            ViewMode::List | ViewMode::Columns if x != 0 => {
+                self.expand_cursor(x > 0, cx);
+                return;
+            }
+            ViewMode::List | ViewMode::Columns => y,
+        };
+        self.tab_mut().state.move_cursor(delta, extend);
+        self.scroll_to_cursor();
+        cx.notify();
+    }
+
+    fn move_to_end(&mut self, last: bool, cx: &mut Context<Self>) {
+        let count = self.tab().state.rows().len() as isize;
+        let delta = if last { count } else { -count };
+        self.tab_mut().state.move_cursor(delta, false);
+        self.scroll_to_cursor();
+        cx.notify();
+    }
+
+    /// Typing goes to the item whose name starts so.
+    fn type_to_select(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        let modifiers = &keystroke.modifiers;
+        if modifiers.control || modifiers.alt || modifiers.platform {
+            return;
+        }
+        let Some(text) = keystroke.key_char.as_deref() else {
+            return;
+        };
+        if text.chars().any(char::is_control) || (text == " " && self.typed.0.is_empty()) {
+            return;
+        }
+        let now = Instant::now();
+        let fresh = self
+            .typed
+            .1
+            .is_none_or(|last| now.duration_since(last) > TYPING_PAUSE);
+        if fresh {
+            self.typed.0.clear();
+        }
+        self.typed.0.push_str(text);
+        self.typed.1 = Some(now);
+        let typed = self.typed.0.clone();
+        let tab = &mut self.tab_mut().state;
+        if let Some(index) = tab.find_by_prefix(&typed) {
+            let path = tab.rows()[index].entry.path.clone();
+            tab.click(&path, false, false);
+            self.scroll_to_cursor();
+            cx.notify();
+        }
+        cx.stop_propagation();
+    }
+}

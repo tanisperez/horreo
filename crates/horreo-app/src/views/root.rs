@@ -1,0 +1,268 @@
+//! `AppView`: the state of the window, and its frame (title bar, side bar, tabs, content and
+//! status bar).
+
+use std::cell::Cell;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use gpui_kit::component::*;
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+use horreo_fs::places::{self, UserFolder, Volume};
+use horreo_fs::watch::FolderWatcher;
+use telaio_app::update::Updater;
+use telaio_ui::components::{Splitter, SplitterDrag, WorkspaceSwitcherState};
+
+use crate::actions::*;
+use crate::state::launch::Target;
+use crate::state::place::Place;
+use crate::state::recents::{self, Recents};
+use crate::state::settings::{Settings, ViewMode};
+use crate::state::tab::Tab;
+use crate::theme::PaletteExt;
+use crate::theme::metrics::{SIDEBAR_WIDTH, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN};
+
+use super::thumbnails::Thumbnails;
+
+/// A tab with where it is scrolled to.
+pub struct OpenTab {
+    pub state: Tab,
+    pub scroll: UniformListScrollHandle,
+}
+
+/// The state of the window.
+pub struct AppView {
+    pub settings: Settings,
+    pub(super) recents: Recents,
+    pub(super) switcher: Entity<WorkspaceSwitcherState>,
+    /// Never empty: closing the last one closes the window.
+    pub(super) tabs: Vec<OpenTab>,
+    pub(super) active: usize,
+    pub(super) next_tab: u64,
+    /// The focus of the files, where the keys of [`FILES`] work.
+    pub(super) focus: FocusHandle,
+    pub(super) user_folders: Vec<(UserFolder, PathBuf)>,
+    pub(super) volumes: Vec<Volume>,
+    pub(super) sidebar_width: f32,
+    pub(super) resizing_sidebar: bool,
+    pub(super) sidebar_scroll: ScrollHandle,
+    pub(super) watcher: FolderWatcher,
+    pub(super) thumbnails: Thumbnails,
+    /// The columns of the icon view when it was last drawn, for the arrow keys.
+    pub(super) grid_columns: Cell<usize>,
+    /// What was typed to go to a file, and when: it starts again after a pause.
+    pub(super) typed: (String, Option<Instant>),
+    pub(super) icon_slider: Entity<telaio_ui::components::SliderState>,
+    pub(super) updater: Entity<Updater>,
+    title: String,
+    _activation: Subscription,
+}
+
+impl AppView {
+    pub fn new(
+        settings: Settings,
+        targets: Vec<Target>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        // Disks come and go, and a network folder does not say when it changes.
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.refresh_volumes(cx);
+                this.refresh(cx);
+            }
+        });
+        let switcher = cx.new(|cx| WorkspaceSwitcherState::new(window, cx));
+        cx.subscribe_in(&switcher, window, |view, _, event, window, cx| {
+            view.switcher_event(event, window, cx)
+        })
+        .detach();
+        let mut view = Self {
+            recents: recents::load(),
+            switcher,
+            tabs: Vec::new(),
+            active: 0,
+            next_tab: 0,
+            focus,
+            user_folders: places::user_folders(),
+            volumes: Vec::new(),
+            sidebar_width: SIDEBAR_WIDTH,
+            resizing_sidebar: false,
+            sidebar_scroll: ScrollHandle::new(),
+            watcher: Self::new_watcher(cx),
+            thumbnails: Thumbnails::default(),
+            grid_columns: Cell::new(1),
+            typed: (String::new(), None),
+            icon_slider: Self::new_icon_slider(settings.icon_size, window, cx),
+            updater: Self::new_updater(settings.check_updates, cx),
+            title: String::new(),
+            settings,
+            _activation: activation,
+        };
+        view.refresh_volumes(cx);
+        for target in targets {
+            view.open_target(target, window, cx);
+        }
+        if view.tabs.is_empty() {
+            view.open_tab(Self::home(), cx);
+        }
+        view.active = 0;
+        view.shown(cx);
+        view
+    }
+
+    /// The place a new window and a new tab start at.
+    pub(super) fn home() -> Place {
+        Place::Folder(dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")))
+    }
+
+    pub(super) fn tab(&self) -> &OpenTab {
+        &self.tabs[self.active]
+    }
+
+    pub(super) fn tab_mut(&mut self) -> &mut OpenTab {
+        &mut self.tabs[self.active]
+    }
+
+    pub fn sidebar_width(&self) -> f32 {
+        self.sidebar_width
+    }
+
+    pub fn set_sidebar_width(&mut self, width: f32) {
+        self.sidebar_width = width.clamp(SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX);
+    }
+
+    /// The width the files have, for the columns of the icon view.
+    pub(super) fn content_width(&self, window: &Window) -> f32 {
+        let paddings = window_paddings(window);
+        let width = window.viewport_size().width - paddings.left - paddings.right;
+        let sidebar = match self.settings.show_sidebar {
+            true => self.sidebar_width,
+            false => 0.0,
+        };
+        (f32::from(width) - sidebar).max(0.0)
+    }
+
+    /// Names the window after the place, for the task bar and the window switcher.
+    fn update_title(&mut self, window: &mut Window) {
+        let title = self.tab().state.place().name();
+        if title != self.title {
+            window.set_window_title(&title);
+            self.title = title;
+        }
+    }
+
+    pub(super) fn set_view(&mut self, view: ViewMode, cx: &mut Context<Self>) {
+        self.tab_mut().state.set_view(view);
+        self.settings.view = view;
+        self.save_settings(cx);
+        self.scroll_to_cursor();
+        self.sync_watcher();
+        cx.notify();
+    }
+
+    /// Writes the settings in the background.
+    pub(super) fn save_settings(&self, cx: &mut Context<Self>) {
+        let settings = self.settings.clone();
+        cx.background_spawn(async move { crate::state::settings::save_settings(&settings) })
+            .detach();
+    }
+
+    fn render_resize_handle(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        Splitter::new("sidebar-resize", Axis::Horizontal)
+            .at(px(self.sidebar_width - 1.0))
+            .dragging(self.resizing_sidebar)
+            .on_press(cx.listener(|this, _, _, cx| {
+                this.resizing_sidebar = true;
+                cx.notify();
+            }))
+            .on_drag(cx.listener(|this, drag: &SplitterDrag, _, cx| {
+                this.set_sidebar_width(f32::from(drag.offset));
+                cx.notify();
+            }))
+            .on_release(cx.listener(|this, _, _, cx| {
+                this.resizing_sidebar = false;
+                cx.notify();
+            }))
+    }
+}
+
+impl Render for AppView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        log::trace!("render AppView");
+        self.update_title(window);
+        let palette = cx.palette();
+        let sidebar = self.settings.show_sidebar;
+        let title_bar = self.render_title_bar(window, cx);
+        let tabs = (self.tabs.len() > 1).then(|| self.render_tabs(cx).into_any_element());
+        let content = self.render_content(window, cx);
+        let status_bar = self.render_status_bar(window, cx);
+        let main = h_flex()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .items_stretch()
+            .when(sidebar, |row| row.child(self.render_sidebar(cx)))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .children(tabs)
+                    .child(content),
+            )
+            // Last, so the handle is above both sides of the line it straddles.
+            .when(sidebar, |row| row.child(self.render_resize_handle(cx)));
+        v_flex()
+            .id("app")
+            .key_context("App")
+            .size_full()
+            .bg(palette.bg)
+            .text_color(palette.fg)
+            .on_action(cx.listener(|this, _: &GoBack, _, cx| this.step(false, cx)))
+            .on_action(cx.listener(|this, _: &GoForward, _, cx| this.step(true, cx)))
+            .on_action(cx.listener(|this, _: &GoUp, _, cx| this.go_up(cx)))
+            .on_action(cx.listener(|this, _: &GoHome, _, cx| this.go(Self::home(), cx)))
+            .on_action(cx.listener(|this, _: &Refresh, _, cx| {
+                this.refresh_volumes(cx);
+                this.refresh(cx);
+            }))
+            .on_action(cx.listener(|this, _: &NewTab, window, cx| this.new_tab(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &CloseTab, window, cx| {
+                    this.close_tab(this.active, window, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &NextTab, window, cx| this.cycle_tab(1, window, cx)))
+            .on_action(
+                cx.listener(|this, _: &PreviousTab, window, cx| this.cycle_tab(-1, window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &NewWindow, _, _| this.new_window()))
+            .on_action(cx.listener(|this, _: &ViewIcons, _, cx| this.set_view(ViewMode::Icons, cx)))
+            .on_action(cx.listener(|this, _: &ViewList, _, cx| this.set_view(ViewMode::List, cx)))
+            .on_action(
+                cx.listener(|this, _: &ViewColumns, _, cx| this.set_view(ViewMode::Columns, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &ViewGallery, _, cx| this.set_view(ViewMode::Gallery, cx)),
+            )
+            .on_action(cx.listener(|this, _: &ToggleHidden, _, cx| this.toggle_hidden(cx)))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
+            .on_action(cx.listener(|this, _: &OpenSwitcher, window, cx| {
+                this.switcher
+                    .update(cx, |switcher, cx| switcher.toggle(window, cx));
+            }))
+            .on_action(cx.listener(|this, _: &CheckForUpdates, window, cx| {
+                this.check_for_updates(window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &CopyPath, window, cx| this.copy_path(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &OpenTerminal, window, cx| this.open_terminal(window, cx)),
+            )
+            .child(title_bar)
+            .child(main)
+            .child(status_bar)
+    }
+}

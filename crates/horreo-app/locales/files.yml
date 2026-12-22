@@ -1,0 +1,207 @@
+# The files: views, columns, types, dates and the status bar. Rules and glossary: docs/i18n.md
+_version: 2
+"view.icons":
+  en: "Icons"
+  es: "Iconos"
+  gl: "Iconas"
+  it: "Icone"
+"view.list":
+  en: "List"
+  es: "Lista"
+  gl: "Lista"
+  it: "Elenco"
+"view.columns":
+  en: "Columns"
+  es: "Columnas"
+  gl: "Columnas"
+  it: "Colonne"
+"view.gallery":
+  en: "Gallery"
+  es: "Galería"
+  gl: "Galería"
+  it: "Galleria"
+"sort.tooltip":
+  en: "Sort"
+  es: "Ordenar"
+  gl: "Ordenar"
+  it: "Ordina"
+"sort.name":
+  en: "Name"
+  es: "Nombre"
+  gl: "Nome"
+  it: "Nome"
+"sort.modified":
+  en: "Date modified"
+  es: "Fecha de modificación"
+  gl: "Data de modificación"
+  it: "Data di modifica"
+"sort.size":
+  en: "Size"
+  es: "Tamaño"
+  gl: "Tamaño"
+  it: "Dimensione"
+"sort.kind":
+  en: "Type"
+  es: "Tipo"
+  gl: "Tipo"
+  it: "Tipo"
+"sort.ascending":
+  en: "Ascending"
+  es: "Ascendente"
+  gl: "Ascendente"
+  it: "Crescente"
+"sort.descending":
+  en: "Descending"
+  es: "Descendente"
+  gl: "Descendente"
+  it: "Decrescente"
+"kind.folder":
+  en: "Folder"
+  es: "Carpeta"
+  gl: "Cartafol"
+  it: "Cartella"
+"kind.image":
+  en: "%{ext} image"
+  es: "Imagen %{ext}"
+  gl: "Imaxe %{ext}"
+  it: "Immagine %{ext}"
+"kind.video":
+  en: "%{ext} video"
+  es: "Vídeo %{ext}"
+  gl: "Vídeo %{ext}"
+  it: "Video %{ext}"
+"kind.audio":
+  en: "%{ext} audio"
+  es: "Audio %{ext}"
+  gl: "Audio %{ext}"
+  it: "Audio %{ext}"
+"kind.pdf":
+  en: "PDF document"
+  es: "Documento PDF"
+  gl: "Documento PDF"
+  it: "Documento PDF"
+"kind.document":
+  en: "%{ext} document"
+  es: "Documento %{ext}"
+  gl: "Documento %{ext}"
+  it: "Documento %{ext}"
+"kind.spreadsheet":
+  en: "%{ext} spreadsheet"
+  es: "Hoja de cálculo %{ext}"
+  gl: "Folla de cálculo %{ext}"
+  it: "Foglio di calcolo %{ext}"
+"kind.presentation":
+  en: "%{ext} presentation"
+  es: "Presentación %{ext}"
+  gl: "Presentación %{ext}"
+  it: "Presentazione %{ext}"
+"kind.archive":
+  en: "%{ext} archive"
+  es: "Archivo comprimido %{ext}"
+  gl: "Ficheiro comprimido %{ext}"
+  it: "Archivio %{ext}"
+"kind.disk_image":
+  en: "%{ext} disk image"
+  es: "Imagen de disco %{ext}"
+  gl: "Imaxe de disco %{ext}"
+  it: "Immagine disco %{ext}"
+"kind.code":
+  en: "%{ext} code"
+  es: "Código %{ext}"
+  gl: "Código %{ext}"
+  it: "Codice %{ext}"
+"kind.text":
+  en: "%{ext} text"
+  es: "Texto %{ext}"
+  gl: "Texto %{ext}"
+  it: "Testo %{ext}"
+"kind.program":
+  en: "%{ext} program"
+  es: "Programa %{ext}"
+  gl: "Programa %{ext}"
+  it: "Programma %{ext}"
+"kind.file":
+  en: "File"
+  es: "Archivo"
+  gl: "Ficheiro"
+  it: "File"
+"kind.unknown":
+  en: "%{ext} file"
+  es: "Archivo %{ext}"
+  gl: "Ficheiro %{ext}"
+  it: "File %{ext}"
+"date.today":
+  en: "Today, %{time}"
+  es: "Hoy, %{time}"
+  gl: "Hoxe, %{time}"
+  it: "Oggi, %{time}"
+"date.yesterday":
+  en: "Yesterday, %{time}"
+  es: "Ayer, %{time}"
+  gl: "Onte, %{time}"
+  it: "Ieri, %{time}"
+"date.months":
+  en: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec"
+  es: "ene feb mar abr may jun jul ago sep oct nov dic"
+  gl: "xan feb mar abr mai xuñ xul ago set out nov dec"
+  it: "gen feb mar apr mag giu lug ago set ott nov dic"
+"content.empty":
+  en: "This folder is empty"
+  es: "Esta carpeta está vacía"
+  gl: "Este cartafol está baleiro"
+  it: "Questa cartella è vuota"
+"content.empty_detail":
+  en: "Drop files here or paste them."
+  es: "Suelta archivos aquí o pégalos."
+  gl: "Solta ficheiros aquí ou pégaos."
+  it: "Trascina qui dei file o incollali."
+"content.trash_empty":
+  en: "The trash is empty"
+  es: "La papelera está vacía"
+  gl: "A papeleira está baleira"
+  it: "Il cestino è vuoto"
+"content.trash_empty_detail":
+  en: "What is deleted stays here until the trash is emptied."
+  es: "Lo que se borra se queda aquí hasta vaciar la papelera."
+  gl: "O que se borra queda aquí ata baleirar a papeleira."
+  it: "Ciò che si elimina resta qui finché non si svuota il cestino."
+"content.failed":
+  en: "This folder cannot be opened"
+  es: "No se puede abrir esta carpeta"
+  gl: "Non se pode abrir este cartafol"
+  it: "Impossibile aprire questa cartella"
+"status.items.one":
+  en: "%{count} item"
+  es: "%{count} elemento"
+  gl: "%{count} elemento"
+  it: "%{count} elemento"
+"status.items.other":
+  en: "%{count} items"
+  es: "%{count} elementos"
+  gl: "%{count} elementos"
+  it: "%{count} elementi"
+"status.selected":
+  en: "%{count} of %{total} selected"
+  es: "%{count} de %{total} seleccionados"
+  gl: "%{count} de %{total} seleccionados"
+  it: "%{count} di %{total} selezionati"
+"status.free":
+  en: "%{size} free"
+  es: "%{size} libres"
+  gl: "%{size} libres"
+  it: "%{size} liberi"
+"status.icon_size":
+  en: "Icon size"
+  es: "Tamaño de los iconos"
+  gl: "Tamaño das iconas"
+  it: "Dimensione delle icone"
+"open.failed":
+  en: "%{name} could not be opened: %{error}"
+  es: "No se pudo abrir %{name}: %{error}"
+  gl: "Non se puido abrir %{name}: %{error}"
+  it: "Impossibile aprire %{name}: %{error}"
+"open.terminal_failed":
+  en: "No terminal could be opened: %{error}"
+  es: "No se pudo abrir una terminal: %{error}"
+  gl: "Non se puido abrir un terminal: %{error}"
+  it: "Impossibile aprire un terminale: %{error}"

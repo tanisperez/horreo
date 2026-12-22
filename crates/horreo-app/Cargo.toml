@@ -1,0 +1,42 @@
+[package]
+name = "horreo-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "horreo"
+path = "src/main.rs"
+
+[dependencies]
+gpui-kit = { workspace = true }
+async-channel = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+toml = { workspace = true }
+log = { workspace = true }
+dirs = { workspace = true }
+rust-i18n = { workspace = true }
+chrono = { workspace = true }
+image = { workspace = true }
+telaio-ui = { workspace = true }
+telaio-app = { workspace = true }
+telaio-update = { workspace = true }
+horreo-core = { path = "../horreo-core" }
+horreo-fs = { path = "../horreo-fs" }
+horreo-net = { path = "../horreo-net" }
+horreo-desktop = { path = "../horreo-desktop" }
+horreo-cli = { path = "../horreo-cli" }
+
+# The Windows resources, compiled when the target is Windows (build.rs), from any host.
+[build-dependencies]
+embed-resource = "3"
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+pretty_assertions = { workspace = true }
+
+[lints]
+workspace = true

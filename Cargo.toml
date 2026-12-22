@@ -15,7 +15,9 @@ gpui-kit = "1.0.0"
 # The design system and standard components shared with ted, Postino, Vano and Nastro.
 telaio-ui = { git = "https://github.com/tanisperez/telaio", tag = "v0.56.0" }
 # The application shell: logging, command line pieces, language, numbers, paths, window bootstrap.
-telaio-app = { git = "https://github.com/tanisperez/telaio", tag = "v0.56.0" }
+telaio-app = { features = ["update"], git = "https://github.com/tanisperez/telaio", tag = "v0.56.0" }
+# The in-app updater: the releases of GitHub, downloads and installs.
+telaio-update = { git = "https://github.com/tanisperez/telaio", tag = "v0.56.0" }
 serde = "1"
 thiserror = "2"
 toml = "1"
@@ -32,7 +34,10 @@ notify = "8.2"
 trash = "5"
 # The connected disks through a safe API on every system. Only its disk part.
 sysinfo = { version = "0.40", default-features = false, features = ["disk"] }
+# Thumbnails: the version gpui already builds, with the formats gpui draws.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff"] }
 pretty_assertions = "1.4"
+serde_json = "1"
 tempfile = "3"
 
 # The shortcuts of KDE over D-Bus: the version gpui already builds.

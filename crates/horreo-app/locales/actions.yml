@@ -1,0 +1,52 @@
+# The names of the actions, in menus, tooltips and the palette. Rules and glossary: docs/i18n.md
+_version: 2
+"action.back":
+  en: "Back"
+  es: "Atrás"
+  gl: "Atrás"
+  it: "Indietro"
+"action.forward":
+  en: "Forward"
+  es: "Adelante"
+  gl: "Adiante"
+  it: "Avanti"
+"action.new_folder":
+  en: "New folder"
+  es: "Nueva carpeta"
+  gl: "Novo cartafol"
+  it: "Nuova cartella"
+"action.new_tab":
+  en: "New tab"
+  es: "Nueva pestaña"
+  gl: "Nova lapela"
+  it: "Nuova scheda"
+"action.sidebar":
+  en: "Side bar"
+  es: "Barra lateral"
+  gl: "Barra lateral"
+  it: "Barra laterale"
+"action.show_hidden":
+  en: "Show hidden files"
+  es: "Mostrar archivos ocultos"
+  gl: "Amosar ficheiros ocultos"
+  it: "Mostra i file nascosti"
+"action.copy_path":
+  en: "Copy path"
+  es: "Copiar ruta"
+  gl: "Copiar ruta"
+  it: "Copia percorso"
+"action.terminal":
+  en: "Open terminal here"
+  es: "Abrir terminal aquí"
+  gl: "Abrir terminal aquí"
+  it: "Apri terminale qui"
+"action.connect":
+  en: "Connect to a server..."
+  es: "Conectar a un servidor..."
+  gl: "Conectar a un servidor..."
+  it: "Connetti a un server..."
+"search.hint":
+  en: "Search files and actions"
+  es: "Buscar archivos y acciones"
+  gl: "Buscar ficheiros e accións"
+  it: "Cerca file e azioni"

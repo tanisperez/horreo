@@ -1,0 +1,52 @@
+//! Every size of the app, listed in `docs/design-system.md`. Views read sizes only from here or
+//! from telaio.
+
+pub use telaio_ui::metrics::*;
+
+pub const TITLE_BAR_HEIGHT: f32 = 40.0;
+pub const LOGO_SIZE: f32 = 18.0;
+/// Side of an icon button of the title bar, and of its icon.
+pub const TITLE_BUTTON: f32 = 26.0;
+pub const TITLE_BUTTON_ICON: f32 = 15.0;
+/// Widest the name of the place can be in the title bar.
+pub const SWITCHER_NAME_MAX: f32 = 220.0;
+pub const SEARCH_TRIGGER_WIDTH: f32 = 360.0;
+pub const SEARCH_TRIGGER_HEIGHT: f32 = 26.0;
+/// Narrowest window with the search box in the middle. Under it the box is a button.
+pub const SEARCH_TRIGGER_MIN_WINDOW: f32 = 1080.0;
+
+pub const SIDEBAR_WIDTH: f32 = 216.0;
+pub const SIDEBAR_WIDTH_MIN: f32 = 168.0;
+pub const SIDEBAR_WIDTH_MAX: f32 = 360.0;
+pub const SIDEBAR_ROW_HEIGHT: f32 = 26.0;
+pub const SIDEBAR_ICON: f32 = 14.0;
+
+pub const STATUS_BAR_HEIGHT: f32 = 30.0;
+pub const STATUS_CONTROL_HEIGHT: f32 = 22.0;
+pub const STATUS_TOGGLE_HEIGHT: f32 = 24.0;
+pub const STATUS_SLIDER_WIDTH: f32 = 88.0;
+
+/// The icon view: the room around the icon inside its cell, the height the name needs under it,
+/// and the gaps between cells.
+pub const CELL_SIDE_ROOM: f32 = 56.0;
+pub const CELL_NAME_ROOM: f32 = 58.0;
+pub const CELL_GAP_X: f32 = 11.0;
+pub const CELL_GAP_Y: f32 = 6.0;
+pub const GRID_PADDING_X: f32 = 16.0;
+pub const GRID_PADDING_Y: f32 = 14.0;
+pub const CELL_TEXT_SIZE: f32 = 12.5;
+
+/// The list view.
+pub const LIST_ROW_HEIGHT: f32 = 30.0;
+pub const LIST_HEADER_HEIGHT: f32 = 32.0;
+pub const LIST_PADDING: f32 = 8.0;
+pub const LIST_CELL_PADDING: f32 = 12.0;
+pub const LIST_ICON: f32 = 18.0;
+pub const LIST_INDENT: f32 = 18.0;
+pub const LIST_CHEVRON: f32 = 12.0;
+pub const LIST_DATE_WIDTH: f32 = 168.0;
+pub const LIST_SIZE_WIDTH: f32 = 96.0;
+pub const LIST_KIND_WIDTH: f32 = 168.0;
+/// Narrowest list that still shows the type column, and the date one.
+pub const LIST_KIND_MIN: f32 = 640.0;
+pub const LIST_DATE_MIN: f32 = 440.0;

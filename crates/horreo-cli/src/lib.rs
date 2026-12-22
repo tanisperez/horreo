@@ -1,0 +1,194 @@
+//! The command line of Hórreo: the commands that run in the terminal and exit instead of opening
+//! the window. No `gpui`, so everything is unit tested without a window.
+//!
+//! [`start`] reads every argument: `-h`/`--help`, `-V`/`--version` and `--file-manager=...` run
+//! and exit, an unknown option is a usage error, and everything else is something to open (after
+//! `--`, even what starts with a dash).
+
+pub mod file_manager;
+pub mod info;
+
+use std::ffi::OsString;
+use std::io::Write;
+use std::process::ExitCode;
+use std::sync::LazyLock;
+
+use telaio_app::AppIdentity;
+
+pub use file_manager::FileManager;
+pub use info::Info;
+
+/// Who Hórreo is, for every piece of `telaio-app`: the name, the lowercase name of folders and
+/// files, the application id (the same as `codes.tanis.horreo.desktop` and the shortcut of the
+/// Windows installer), the version, the environment variable prefix and the repository.
+pub const IDENTITY: AppIdentity = AppIdentity {
+    name: "Hórreo",
+    slug: "horreo",
+    app_id: "codes.tanis.horreo",
+    version: env!("CARGO_PKG_VERSION"),
+    env_prefix: "HORREO",
+    repository: "https://github.com/tanisperez/horreo",
+};
+
+/// The short git commit this build was made from, captured by `build.rs` (or taken from the
+/// `HORREO_COMMIT` environment variable at build time). `None` outside a repository.
+pub const COMMIT: Option<&str> = option_env!("HORREO_COMMIT");
+
+/// The suffix of the versions between two releases, whose builds show their commit.
+const DEV_SUFFIX: &str = "-dev";
+
+/// The version as shown to people: `0.4.0-dev (4e74e2d)` for a development build with a known
+/// commit, the bare version otherwise. The updater uses the bare version.
+pub fn format_version_label(version: &str, commit: Option<&str>) -> String {
+    match commit {
+        Some(commit) if version.ends_with(DEV_SUFFIX) => format!("{version} ({commit})"),
+        _ => version.to_string(),
+    }
+}
+
+/// [`format_version_label`] of this build.
+pub fn version_label() -> &'static str {
+    static LABEL: LazyLock<&'static str> = LazyLock::new(|| {
+        let label = format_version_label(IDENTITY.version, COMMIT);
+        // `AppIdentity` wants a `&'static str`: leaked once, for the life of the process.
+        Box::leak(label.into_boxed_str())
+    });
+    *LABEL
+}
+
+/// [`IDENTITY`] with the version label, for what only displays the version.
+pub fn display_identity() -> AppIdentity {
+    AppIdentity {
+        version: version_label(),
+        ..IDENTITY
+    }
+}
+
+/// A command that runs without opening the window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// `-h`/`--help` and `-V`/`--version`.
+    Info(Info),
+    /// `--file-manager=on|off|status`.
+    FileManager(FileManager),
+    /// An option Hórreo does not know: a usage error.
+    Unknown(String),
+}
+
+impl Command {
+    /// The command asked by one argument, or `None` when it is something to open.
+    pub fn parse(arg: &str) -> Option<Self> {
+        if let Some(info) = Info::parse(arg) {
+            return Some(Command::Info(info));
+        }
+        if let Some(file_manager) = FileManager::parse(arg) {
+            return Some(Command::FileManager(file_manager));
+        }
+        // A lone `-` is a file name, as for most tools.
+        (arg.starts_with('-') && arg != "-").then(|| Command::Unknown(arg.to_string()))
+    }
+
+    /// Runs the command and returns the process exit code.
+    pub fn run(self) -> ExitCode {
+        let code = match self {
+            Command::Info(info) => info.run(),
+            Command::FileManager(file_manager) => file_manager.run(),
+            Command::Unknown(option) => {
+                let _ = std::io::stderr().write_all(unknown_option(&option).as_bytes());
+                telaio_app::cli::EXIT_USAGE
+            }
+        };
+        ExitCode::from(code)
+    }
+}
+
+/// The message of an unknown option, on stderr.
+fn unknown_option(option: &str) -> String {
+    format!("error: unknown option '{option}'\nRun 'horreo --help' to see the options.\n")
+}
+
+/// What the command line asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Launch {
+    /// Print something and exit.
+    Command(Command),
+    /// Open the window with these paths or addresses, in order (none for the home folder).
+    Open(Vec<OsString>),
+}
+
+/// Reads the arguments (without the program name). The first command found wins; `--` ends the
+/// options, so `horreo -- -photos` opens a folder named `-photos`.
+pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Launch {
+    let mut targets = Vec::new();
+    let mut options = true;
+    for arg in args {
+        if options {
+            if arg == "--" {
+                options = false;
+                continue;
+            }
+            if let Some(command) = arg.to_str().and_then(Command::parse) {
+                return Launch::Command(command);
+            }
+        }
+        targets.push(arg);
+    }
+    Launch::Open(targets)
+}
+
+/// Handles the command line before anything else is set up: runs a command and returns its exit
+/// code as the error, or returns what the app opens.
+pub fn start(args: impl IntoIterator<Item = OsString>) -> Result<Vec<OsString>, ExitCode> {
+    match parse_args(args) {
+        Launch::Open(targets) => Ok(targets),
+        Launch::Command(command) => Err(command.run()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<OsString> {
+        list.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn only_a_development_build_shows_its_commit() {
+        let label = |version| format_version_label(version, Some("4e74e2d"));
+        assert_eq!(label("0.4.0-dev"), "0.4.0-dev (4e74e2d)");
+        assert_eq!(label("0.4.0"), "0.4.0");
+        assert_eq!(format_version_label("0.4.0-dev", None), "0.4.0-dev");
+        assert!(version_label().starts_with(IDENTITY.version));
+    }
+
+    #[test]
+    fn paths_in_order_and_commands_anywhere() {
+        assert_eq!(parse_args(args(&[])), Launch::Open(Vec::new()));
+        assert_eq!(
+            parse_args(args(&[".", "smb://nas/photos", "-"])),
+            Launch::Open(args(&[".", "smb://nas/photos", "-"]))
+        );
+        assert_eq!(
+            parse_args(args(&["/tmp", "--version"])),
+            Launch::Command(Command::Info(Info::Version))
+        );
+    }
+
+    #[test]
+    fn unknown_options_are_errors_unless_after_the_separator() {
+        assert_eq!(
+            parse_args(args(&["--foo"])),
+            Launch::Command(Command::Unknown("--foo".to_string()))
+        );
+        assert_eq!(
+            parse_args(args(&["--file-manager=maybe"])),
+            Launch::Command(Command::Unknown("--file-manager=maybe".to_string()))
+        );
+        assert_eq!(
+            parse_args(args(&["--", "--foo", "-h"])),
+            Launch::Open(args(&["--foo", "-h"]))
+        );
+        assert!(unknown_option("--foo").contains("horreo --help"));
+    }
+}

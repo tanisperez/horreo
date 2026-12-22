@@ -1,0 +1,27 @@
+# The Settings modal. Rules and glossary: docs/i18n.md
+_version: 2
+"settings.title":
+  en: "Settings"
+  es: "Configuración"
+  gl: "Configuración"
+  it: "Impostazioni"
+"settings.category.appearance":
+  en: "Appearance"
+  es: "Apariencia"
+  gl: "Aparencia"
+  it: "Aspetto"
+"settings.category.folders":
+  en: "Folders"
+  es: "Carpetas"
+  gl: "Cartafoles"
+  it: "Cartelle"
+"settings.category.system":
+  en: "System"
+  es: "Sistema"
+  gl: "Sistema"
+  it: "Sistema"
+"settings.category.about":
+  en: "About"
+  es: "Acerca de"
+  gl: "Acerca de"
+  it: "Informazioni"

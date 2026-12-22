@@ -1,0 +1,449 @@
+//! Going to places: listing them in the background, watching them, and the tabs.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::*;
+use gpui_kit::*;
+use horreo_core::{Entry, EntryKind, Sorting};
+use horreo_fs::watch::FolderWatcher;
+use horreo_fs::{list, places, watch};
+use rust_i18n::t;
+
+use crate::state::launch::Target;
+use crate::state::place::Place;
+use crate::state::recents;
+use crate::state::settings::ViewMode;
+use crate::state::tab::{Listing, Tab};
+
+use super::root::{AppView, OpenTab};
+
+/// How long changes are gathered before listing again: a copy of a thousand files is one refresh
+/// every so often, not a thousand.
+const GATHER: Duration = Duration::from_millis(150);
+
+impl AppView {
+    /// The watcher of the folders on screen. Its task sleeps until something changes.
+    pub(super) fn new_watcher(cx: &mut Context<Self>) -> FolderWatcher {
+        let (send, receive) = async_channel::unbounded::<PathBuf>();
+        cx.spawn(async move |this, cx| {
+            while let Ok(first) = receive.recv().await {
+                cx.background_executor().timer(GATHER).await;
+                let mut changed = vec![first];
+                while let Ok(path) = receive.try_recv() {
+                    changed.push(path);
+                }
+                let updated = this.update(cx, |view, cx| view.changed(&changed, cx));
+                if updated.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        FolderWatcher::new(move |path| {
+            let _ = send.try_send(path);
+        })
+    }
+
+    /// Lists again the folders on screen that `paths` belong to.
+    fn changed(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        for folder in self.shown_folders() {
+            if paths.iter().any(|path| watch::affects(path, &folder)) {
+                self.list_folder(folder, cx);
+            }
+        }
+    }
+
+    pub(super) fn shown_folders(&self) -> Vec<PathBuf> {
+        let tab = &self.tab().state;
+        tab.shown_folders(&[])
+    }
+
+    pub(super) fn sync_watcher(&mut self) {
+        let folders = self.shown_folders();
+        self.watcher.watch(folders);
+    }
+
+    /// Lists the place and the other folders of the tab again, showing what there was meanwhile.
+    pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.list_place(cx);
+        let place = self.tab().state.place().folder().map(Path::to_path_buf);
+        for folder in self.shown_folders() {
+            if Some(&folder) != place.as_ref() {
+                self.list_folder(folder, cx);
+            }
+        }
+    }
+
+    pub(super) fn refresh_volumes(&mut self, cx: &mut Context<Self>) {
+        let list = cx.background_spawn(async { places::volumes() });
+        cx.spawn(async move |this, cx| {
+            let volumes = list.await;
+            let _ = this.update(cx, |view, cx| {
+                if view.volumes != volumes {
+                    view.volumes = volumes;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Lists a folder of the tab: its place, an expanded one or a column.
+    pub(super) fn list_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        if self.tab().state.place().folder() == Some(&folder) {
+            self.list_place(cx);
+            return;
+        }
+        let id = self.tab().state.id;
+        let path = folder.clone();
+        let read = cx.background_spawn(async move { list::read_folder(&path) });
+        cx.spawn(async move |this, cx| {
+            let result = read.await;
+            let _ = this.update(cx, |view, cx| {
+                let Some(tab) = view.tabs.iter_mut().find(|tab| tab.state.id == id) else {
+                    return;
+                };
+                match result {
+                    Ok(entries) => tab.state.set_folder(folder, entries),
+                    Err(error) => {
+                        log::debug!("a folder inside could not be listed: {error}");
+                        tab.state.set_folder(folder, Vec::new());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Lists the place of the active tab.
+    pub(super) fn list_place(&mut self, cx: &mut Context<Self>) {
+        let tab = &self.tab().state;
+        let (id, generation, place) = (tab.id, tab.generation, tab.place().clone());
+        let read = cx.background_spawn(async move { read_place(&place) });
+        cx.spawn(async move |this, cx| {
+            let result = read.await;
+            let _ = this.update(cx, |view, cx| {
+                let Some(tab) = view.tabs.iter_mut().find(|tab| tab.state.id == id) else {
+                    return;
+                };
+                // The tab went somewhere else meanwhile.
+                if tab.state.generation != generation {
+                    return;
+                }
+                let selecting = tab.state.is_selecting();
+                match result {
+                    Ok(entries) => tab.state.set_entries(entries),
+                    Err(message) => {
+                        log::warn!("a place could not be listed: {message}");
+                        tab.state.set_failed(message);
+                    }
+                }
+                if selecting && !tab.state.is_selecting() {
+                    view.scroll_to_cursor();
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// After the active tab or its place changed.
+    pub(super) fn shown(&mut self, cx: &mut Context<Self>) {
+        if self.tab().state.listing == Listing::Loading {
+            self.list_place(cx);
+        } else {
+            self.refresh(cx);
+        }
+        self.sync_watcher();
+        if let Some(folder) = self.tab().state.place().folder().map(Path::to_path_buf)
+            && self.recents.folders.first() != Some(&folder)
+        {
+            self.recents.add(&folder);
+            let recents = self.recents.clone();
+            cx.background_spawn(async move { recents::save(&recents) })
+                .detach();
+        }
+        cx.notify();
+    }
+
+    /// Takes the active tab to `place`.
+    pub(super) fn go(&mut self, place: Place, cx: &mut Context<Self>) {
+        if self.tab_mut().state.go(place) {
+            self.scroll_to_top();
+            self.shown(cx);
+        }
+    }
+
+    pub(super) fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
+        if self.tab_mut().state.step(forward) {
+            self.scroll_to_top();
+            self.shown(cx);
+        }
+    }
+
+    /// The folder above, with the one left selected.
+    pub(super) fn go_up(&mut self, cx: &mut Context<Self>) {
+        let tab = &self.tab().state;
+        let left = tab.place().folder().map(Path::to_path_buf);
+        if let Some(parent) = tab.parent() {
+            self.go(Place::Folder(parent), cx);
+            self.tab_mut()
+                .state
+                .select_when_listed(left.into_iter().collect());
+        }
+    }
+
+    fn scroll_to_top(&mut self) {
+        self.tab().scroll.scroll_to_item(0, ScrollStrategy::Top);
+    }
+
+    /// Opens a new tab at `place` and shows it.
+    pub(super) fn open_tab(&mut self, place: Place, cx: &mut Context<Self>) {
+        let sorting: Sorting = self.settings.sort;
+        let id = self.next_tab;
+        self.next_tab += 1;
+        let state = Tab::new(
+            id,
+            place,
+            self.settings.view,
+            sorting,
+            self.settings.show_hidden,
+        );
+        let tab = OpenTab {
+            state,
+            scroll: UniformListScrollHandle::new(),
+        };
+        let index = match self.tabs.is_empty() {
+            true => 0,
+            false => self.active + 1,
+        };
+        self.tabs.insert(index, tab);
+        self.active = index;
+        self.shown(cx);
+    }
+
+    pub(super) fn open_target(
+        &mut self,
+        target: Target,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match target {
+            Target::Place(place) => self.open_tab(place, cx),
+            Target::Show(path) => {
+                let folder = path.parent().unwrap_or(&path).to_path_buf();
+                self.open_tab(Place::Folder(folder), cx);
+                self.tab_mut().state.select_when_listed(vec![path]);
+            }
+            Target::Share(address) => {
+                self.open_tab(Place::Server(address), cx);
+            }
+        }
+        let _ = window;
+    }
+
+    /// The + of the tabs: another one in the same place, as every file manager does with Ctrl+T.
+    pub(super) fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let place = self.tab().state.place().clone();
+        self.open_tab(place, cx);
+        self.focus.focus(window, cx);
+    }
+
+    pub(super) fn activate_tab(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if index < self.tabs.len() && index != self.active {
+            self.active = index;
+            self.shown(cx);
+        }
+        self.focus.focus(window, cx);
+    }
+
+    pub(super) fn cycle_tab(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.tabs.len() as isize;
+        let next = (self.active as isize + by).rem_euclid(count);
+        self.activate_tab(next as usize, window, cx);
+    }
+
+    /// Closes a tab, or the window with the last one.
+    pub(super) fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tabs.len() == 1 {
+            window.remove_window();
+            return;
+        }
+        self.tabs.remove(index);
+        if index < self.active || self.active == self.tabs.len() {
+            self.active -= 1;
+        }
+        self.focus.focus(window, cx);
+        self.shown(cx);
+    }
+
+    pub(super) fn toggle_hidden(&mut self, cx: &mut Context<Self>) {
+        let show = !self.settings.show_hidden;
+        self.settings.show_hidden = show;
+        for tab in &mut self.tabs {
+            tab.state.set_show_hidden(show);
+        }
+        self.save_settings(cx);
+        cx.notify();
+    }
+
+    pub(super) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.settings.show_sidebar = !self.settings.show_sidebar;
+        self.save_settings(cx);
+        cx.notify();
+    }
+
+    pub(super) fn set_sorting(&mut self, sorting: Sorting, cx: &mut Context<Self>) {
+        self.tab_mut().state.set_sorting(sorting);
+        self.settings.sort = sorting;
+        self.save_settings(cx);
+        self.scroll_to_cursor();
+        cx.notify();
+    }
+
+    /// Opens an item: a folder in this tab, a file with its application.
+    pub(super) fn open_entry(
+        &mut self,
+        entry: &Entry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match (self.tab().state.place(), entry.kind) {
+            (Place::Trash, _) => {}
+            (_, EntryKind::Folder) => self.go(Place::Folder(entry.path.clone()), cx),
+            (_, EntryKind::File) => self.open_file(entry.path.clone(), window, cx),
+        }
+    }
+
+    pub(super) fn open_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let name = horreo_core::crumbs::name_of(&path);
+        self.run_outside(
+            move || horreo_desktop::open::default(&path),
+            move |error| t!("open.failed", name = name, error = error).into_owned(),
+            window,
+            cx,
+        );
+    }
+
+    /// Opens the selected items: every file, or the only folder. More folders go to new tabs.
+    pub(super) fn open_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let entries = self.tab().state.selected_entries();
+        if let [entry] = entries.as_slice() {
+            self.open_entry(entry, window, cx);
+            return;
+        }
+        if *self.tab().state.place() == Place::Trash {
+            return;
+        }
+        for entry in entries {
+            match entry.kind {
+                EntryKind::Folder => self.open_tab(Place::Folder(entry.path), cx),
+                EntryKind::File => self.open_file(entry.path, window, cx),
+            }
+        }
+    }
+
+    /// Starts something outside the app in the background and tells when it fails.
+    pub(super) fn run_outside(
+        &self,
+        run: impl FnOnce() -> std::io::Result<()> + Send + 'static,
+        message: impl FnOnce(String) -> String + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let task = cx.background_spawn(async move { run() });
+        cx.spawn_in(window, async move |_, cx| {
+            if let Err(error) = task.await {
+                log::warn!("something could not be opened: {error}");
+                let _ = cx.update(|window, cx| {
+                    let text = message(error.to_string());
+                    window.push_notification(Notification::error(text), cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// The folder the path actions work on: the only selected one, or the one shown.
+    fn target_folder(&self) -> Option<PathBuf> {
+        let tab = &self.tab().state;
+        match tab.selected_entries().as_slice() {
+            [entry] if entry.is_folder() => Some(entry.path.clone()),
+            _ => tab.place().folder().map(Path::to_path_buf),
+        }
+    }
+
+    pub(super) fn open_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(folder) = self.target_folder() {
+            self.run_outside(
+                move || horreo_desktop::open::terminal(&folder),
+                |error| t!("open.terminal_failed", error = error).into_owned(),
+                window,
+                cx,
+            );
+        }
+    }
+
+    /// Copies the paths of the selected items, one per line, or the one of the folder shown.
+    pub(super) fn copy_path(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tab = &self.tab().state;
+        let mut paths = tab.selected_paths();
+        if paths.is_empty() {
+            paths.extend(tab.place().folder().map(Path::to_path_buf));
+        }
+        if !paths.is_empty() {
+            let text: Vec<String> = paths
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect();
+            telaio_ui::components::copy_path(text.join("\n"), window, cx);
+        }
+    }
+
+    /// Another window is another process.
+    pub(super) fn new_window(&self) {
+        let program = std::env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .or_else(|| std::env::current_exe().ok());
+        let Some(program) = program else {
+            log::warn!("cannot open a new window: the path of the executable is unknown");
+            return;
+        };
+        let mut command = std::process::Command::new(program);
+        command.args(self.tab().state.place().folder());
+        std::thread::spawn(move || match command.spawn() {
+            Ok(mut child) => {
+                let _ = child.wait();
+            }
+            Err(error) => log::warn!("cannot open a new window: {error}"),
+        });
+    }
+
+    /// Brings the item the keyboard is on into view.
+    pub(super) fn scroll_to_cursor(&self) {
+        let tab = self.tab();
+        if let Some(index) = tab.state.cursor() {
+            let row = match tab.state.view {
+                ViewMode::Icons => index / self.grid_columns.get().max(1),
+                _ => index,
+            };
+            tab.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+        }
+    }
+}
+
+/// Reads a place. Blocking.
+fn read_place(place: &Place) -> Result<Vec<Entry>, String> {
+    match place {
+        Place::Folder(path) => list::read_folder(path).map_err(|error| error.to_string()),
+        Place::Server(_) | Place::Trash => Ok(Vec::new()),
+    }
+}
