@@ -8,6 +8,9 @@ pub const LOGO_SIZE: f32 = 18.0;
 /// Side of an icon button of the title bar, and of its icon.
 pub const TITLE_BUTTON: f32 = 26.0;
 pub const TITLE_BUTTON_ICON: f32 = 15.0;
+/// Room between the buttons of the folder, and between them and the views.
+pub const TITLE_ACTIONS_GAP: f32 = 8.0;
+pub const TITLE_VIEWS_GAP: f32 = 12.0;
 /// Widest the name of the place can be in the title bar.
 pub const SWITCHER_NAME_MAX: f32 = 220.0;
 pub const SEARCH_TRIGGER_WIDTH: f32 = 360.0;

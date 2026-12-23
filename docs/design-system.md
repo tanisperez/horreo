@@ -16,6 +16,7 @@ start there, and the live page is read before writing code. This page holds what
 | Part | Size |
 | --- | --- |
 | Title bar | 40 |
+| Its buttons on the right | 8 between them, 12 after the views |
 | Side bar | 216, from 168 to 360 |
 | Status bar | 30 |
 | List row, list header | 30, 32 |

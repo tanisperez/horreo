@@ -21,7 +21,8 @@ use crate::state::place::Place;
 use crate::state::settings::ViewMode;
 use crate::theme::metrics::{
     LOGO_SIZE, RADIUS_MD, SEARCH_TRIGGER_HEIGHT, SEARCH_TRIGGER_MIN_WINDOW, SEARCH_TRIGGER_WIDTH,
-    SWITCHER_NAME_MAX, TITLE_BAR_HEIGHT, TITLE_BUTTON, TITLE_BUTTON_ICON,
+    SWITCHER_NAME_MAX, TITLE_ACTIONS_GAP, TITLE_BAR_HEIGHT, TITLE_BUTTON, TITLE_BUTTON_ICON,
+    TITLE_VIEWS_GAP,
 };
 use crate::theme::{Palette, PaletteExt};
 
@@ -29,6 +30,9 @@ use super::keys::{hint, with_hint};
 use super::list::sort_label;
 use super::logo::logo;
 use super::root::AppView;
+
+/// Between the parts of the bar.
+const BAR_GAP: f32 = 4.0;
 
 /// The ids of the actions of the switcher.
 const COPY_PATH: &str = "copy-path";
@@ -55,7 +59,7 @@ impl AppView {
                 h_flex()
                     .size_full()
                     .items_center()
-                    .gap(px(4.0))
+                    .gap(px(BAR_GAP))
                     .child(logo(LOGO_SIZE))
                     .child(
                         div()
@@ -86,22 +90,29 @@ impl AppView {
                         ))
                     })
                     .child(no_drag(self.render_views(cx)))
-                    .child(no_drag(self.render_sort(cx)))
-                    .child(no_drag(
-                        title_button("title-new-folder", IconName::FolderPlus)
-                            .tooltip(with_hint(t!("action.new_folder"), &NewFolder, cx))
-                            .disabled(self.tab().state.place().folder().is_none())
-                            .on_click(|_, window, cx| {
-                                window.dispatch_action(Box::new(NewFolder), cx)
-                            }),
-                    ))
-                    .child(no_drag(
-                        title_button("title-settings", IconName::Settings)
-                            .tooltip(with_hint(t!("settings.title"), &OpenSettings, cx))
-                            .on_click(|_, window, cx| {
-                                window.dispatch_action(Box::new(OpenSettings), cx)
-                            }),
-                    ))
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            // The bar already leaves its own gap.
+                            .ml(px(TITLE_VIEWS_GAP - BAR_GAP))
+                            .gap(px(TITLE_ACTIONS_GAP))
+                            .child(no_drag(self.render_sort(cx)))
+                            .child(no_drag(
+                                title_button("title-new-folder", IconName::FolderPlus)
+                                    .tooltip(with_hint(t!("action.new_folder"), &NewFolder, cx))
+                                    .disabled(self.tab().state.place().folder().is_none())
+                                    .on_click(|_, window, cx| {
+                                        window.dispatch_action(Box::new(NewFolder), cx)
+                                    }),
+                            ))
+                            .child(no_drag(
+                                title_button("title-settings", IconName::Settings)
+                                    .tooltip(with_hint(t!("settings.title"), &OpenSettings, cx))
+                                    .on_click(|_, window, cx| {
+                                        window.dispatch_action(Box::new(OpenSettings), cx)
+                                    }),
+                            )),
+                    )
                     .child(div().w(px(2.0))),
             );
         if !wide {
