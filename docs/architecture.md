@@ -33,7 +33,8 @@ selection keeps paths, not positions, so it survives sorting and a folder that c
    reads the disk.
 3. The view draws only the rows on screen (`uniform_list`), and only those ask for thumbnails.
 4. `horreo_fs::watch` tells when something changes in the folders on screen. There is no timer: an
-   idle window does no work.
+   idle window does no work. A thread of its own asks the system to watch, because opening a folder
+   of the network or of a stopped Linux distribution can take seconds.
 
 ## Copying
 
