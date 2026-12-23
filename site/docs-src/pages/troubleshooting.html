@@ -8,7 +8,12 @@ $ HORREO_LOG=debug horreo
 ```
 
 <h2>Win+E still opens Explorer</h2>
-<p>The change applies after signing out of Windows and in again. <code>horreo --file-manager=status</code> tells how it is.</p>
+<ol>
+    <li>The option of the installer is unchecked by default. <strong>Settings, System</strong> has the same switch.</li>
+    <li>The change applies after signing out of Windows and in again. <code>horreo --file-manager=status</code> tells how it is.</li>
+    <li>Windows can take a minute to start the process that listens to the key after signing in.</li>
+    <li>The policies of a company may keep that process from starting. Opening Hórreo starts it for the rest of the session.</li>
+</ol>
 
 <h2>Shared folders do not open on Linux</h2>
 <p><strong>Settings, Network</strong> tells whether GVfs and its SMB part are installed. See <a href="shared-folders.html#gvfs">What Linux needs</a>. After installing them, a new session may be needed.</p>

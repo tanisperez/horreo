@@ -8,6 +8,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+log = { workspace = true }
 telaio-app = { workspace = true }
 horreo-desktop = { path = "../horreo-desktop" }
 

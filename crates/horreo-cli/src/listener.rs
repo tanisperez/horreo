@@ -2,7 +2,7 @@
 //! session and has no window.
 
 use horreo_desktop::shortcut;
-use telaio_app::cli;
+use telaio_app::{cli, logging};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Listener {
@@ -28,8 +28,10 @@ impl Listener {
                 if cli::detach_from_console() == cli::GuiLaunch::Relaunched {
                     return cli::EXIT_SUCCESS;
                 }
+                // It has no window nor console to say why it ends.
+                logging::init(&crate::IDENTITY, logging::LogLevel::Info.to_filter());
                 if let Err(error) = shortcut::listen() {
-                    eprintln!("error: {error}");
+                    log::warn!("not listening to Win+E: {error}");
                     return 1;
                 }
             }

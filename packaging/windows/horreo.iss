@@ -143,7 +143,7 @@ const
   FolderOption = '--from-windows';
 
 var
-  Upgrade, TasksShown, WinEChanged: Boolean;
+  Upgrade, TasksShown, WasFileManager, WinEChanged: Boolean;
 
 function RelaunchRequested: Boolean;
 begin
@@ -165,9 +165,17 @@ begin
     and (Pos(FolderOption, Command) > 0);
 end;
 
-function IsFileManager: Boolean;
+{ Whether Hórreo has anything of the file manager. }
+function HasAny: Boolean;
 begin
   Result := WinEIsOurs or FolderIsOurs('open') or FolderIsOurs('explore');
+end;
+
+{ Whether it has all of it. With only a part, the option shows unchecked, and checking it puts back
+  what is missing. }
+function IsFileManager: Boolean;
+begin
+  Result := WinEIsOurs and FolderIsOurs('open') and FolderIsOurs('explore');
 end;
 
 { Runs the installed Hórreo without a window. }
@@ -184,7 +192,7 @@ begin
   WinEChanged := Enable <> WinEIsOurs;
   if Enable then
     RunHorreo('--file-manager=on', ewWaitUntilTerminated)
-  else if IsFileManager then
+  else if HasAny then
     RunHorreo('--file-manager=off', ewWaitUntilTerminated);
 end;
 
@@ -198,6 +206,7 @@ end;
 function InitializeSetup: Boolean;
 begin
   Upgrade := RegKeyExists(HKEY_CURRENT_USER, UninstallKey);
+  WasFileManager := IsFileManager;
   Result := True;
 end;
 
@@ -217,7 +226,7 @@ begin
   TasksShown := True;
   if Upgrade then
   begin
-    if IsFileManager then
+    if WasFileManager then
       WizardSelectTasks('wine')
     else
       WizardSelectTasks('!wine');
@@ -238,7 +247,7 @@ begin
   if CurStep <> ssPostInstall then
     exit;
   if not Upgrade
-    or (not WizardSilent and (WizardIsTaskSelected('wine') <> IsFileManager)) then
+    or (not WizardSilent and (WizardIsTaskSelected('wine') <> WasFileManager)) then
     SetFileManager(WizardIsTaskSelected('wine'))
   else if WinEIsOurs then
     RunHorreo('--shortcut-listener', ewNoWait);

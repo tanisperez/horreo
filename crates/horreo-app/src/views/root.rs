@@ -183,6 +183,9 @@ impl AppView {
             view.open_target(target, window, cx);
         }
         if view.tabs.is_empty() {
+        // The one of the session may not have started, or not yet.
+        cx.background_spawn(async { horreo_desktop::shortcut::ensure_listener() })
+            .detach();
             view.open_tab(Self::home(), cx);
         }
         // Opening a tab already lists it.

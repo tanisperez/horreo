@@ -3234,6 +3234,7 @@ name = "horreo-cli"
 version = "0.3.0-dev"
 dependencies = [
  "horreo-desktop",
+ "log",
  "telaio-app",
 ]
 

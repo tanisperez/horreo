@@ -34,6 +34,12 @@ pub fn listen() -> Result<(), DesktopError> {
     system::listen()
 }
 
+/// Starts the process that listens when it should run and does not: a policy of the company may
+/// keep Windows from starting it with the session, and it may have been ended. Only on Windows.
+pub fn ensure_listener() {
+    system::ensure_listener();
+}
+
 /// Ends the process that listens, so the installer can replace the program.
 pub fn stop_listener() {
     system::stop_listener();
@@ -103,6 +109,8 @@ mod system {
     pub fn listen() -> Result<(), DesktopError> {
         Err(DesktopError::Unsupported)
     }
+
+    pub fn ensure_listener() {}
 
     pub fn stop_listener() {}
 
@@ -328,6 +336,17 @@ mod system {
         Ok(())
     }
 
+    pub fn ensure_listener() {
+        if state() != State::On || is_listening() {
+            return;
+        }
+        match start_listener() {
+            Ok(()) if is_listening() => log::info!("started the listener of Win+E"),
+            Ok(()) => log::warn!("Win+E still belongs to another program"),
+            Err(error) => log::warn!("the listener of Win+E did not start: {error}"),
+        }
+    }
+
     pub fn stop_listener() {
         // The number is only right while the lock is taken: Windows uses it again.
         if !is_listening() {
@@ -363,13 +382,16 @@ mod system {
         }
         take_key().map_err(|_| DesktopError::Ignored)?;
         fs::write(process, std::process::id().to_string())?;
+        log::info!("listening to Win+E");
         let mut message = w::MSG::default();
         while w::GetMessage(&mut message, None, 0, 0).is_ok_and(|go_on| go_on) {
             if message.message == co::WM::HOTKEY {
                 // The key was pressed here, so only this process may put a window in front. It
                 // lets the new one do it.
                 let _ = w::AllowSetForegroundWindow(None);
-                let _ = spawn(&[]);
+                if let Err(error) = spawn(&[]) {
+                    log::error!("Win+E could not open a window: {error}");
+                }
             }
         }
         Ok(())
@@ -426,6 +448,8 @@ mod system {
     pub fn listen() -> Result<(), DesktopError> {
         Err(DesktopError::Unsupported)
     }
+
+    pub fn ensure_listener() {}
 
     pub fn stop_listener() {}
 }

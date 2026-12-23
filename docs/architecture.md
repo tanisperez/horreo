@@ -88,6 +88,9 @@ bar, so Hórreo does this instead:
 There is no keyboard hook: a hook reads every key, and security software may block it. The Explorer
 button of the task bar still opens Explorer.
 
+Windows starts it up to a minute after the user signs in, and the policy `DisableCurrentUserRun` of a
+company keeps it from starting. So a window of Hórreo starts it too when it does not run.
+
 ### The folders of other applications on Windows
 
 An application opens a folder with the command `horreo --from-windows "C:\Users\ana\."`. The dot is
