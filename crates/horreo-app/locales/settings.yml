@@ -200,6 +200,26 @@ _version: 2
   es: "Este escritorio no permite que una aplicación lo cambie."
   gl: "Este escritorio non permite que unha aplicación o cambie."
   it: "Questo desktop non permette a un'applicazione di modificarlo."
+"settings.terminal":
+  en: "Terminal"
+  es: "Terminal"
+  gl: "Terminal"
+  it: "Terminale"
+"settings.terminal.detail":
+  en: "The automatic one is the one of the system"
+  es: "La automática es la del sistema"
+  gl: "O automático é o do sistema"
+  it: "Quello automatico è quello del sistema"
+"settings.terminal.automatic":
+  en: "Automatic"
+  es: "Automática"
+  gl: "Automático"
+  it: "Automatico"
+"settings.terminal.automatic_name":
+  en: "Automatic (%{name})"
+  es: "Automática (%{name})"
+  gl: "Automático (%{name})"
+  it: "Automatico (%{name})"
 "settings.keyboard":
   en: "Keyboard"
   es: "Teclado"

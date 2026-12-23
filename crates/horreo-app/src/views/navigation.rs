@@ -11,7 +11,7 @@ use horreo_core::{Entry, EntryKind, Sorting, sort_entries};
 use horreo_fs::trash_bin::Trashed;
 use horreo_fs::watch::FolderWatcher;
 use horreo_fs::{list, places, trash_bin, watch};
-use horreo_net::{ConnectError, Credentials};
+use horreo_net::{ConnectError, Credentials, wsl};
 use rust_i18n::t;
 
 use crate::state::launch::Target;
@@ -122,12 +122,61 @@ impl AppView {
 
     pub(super) fn refresh_volumes(&mut self, cx: &mut Context<Self>) {
         self.refresh_connected(cx);
+        self.refresh_distributions(cx);
         let list = cx.background_spawn(async { places::volumes() });
         cx.spawn(async move |this, cx| {
             let volumes = list.await;
             let _ = this.update(cx, |view, cx| {
                 if view.volumes != volumes {
                     view.volumes = volumes;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Reading a folder of a stopped distribution starts it.
+    #[cfg(windows)]
+    fn note_started(&mut self, tab: u64, cx: &mut Context<Self>) {
+        let place = self.tabs.iter().find(|other| other.state.id == tab);
+        let Some(folder) = place.and_then(|tab| tab.state.place().folder()) else {
+            return;
+        };
+        let was_stopped = self.distributions.iter().any(|distribution| {
+            !distribution.running && folder.starts_with(wsl::path(&distribution.name))
+        });
+        if was_stopped {
+            self.refresh_distributions(cx);
+        }
+    }
+
+    /// The Linux distributions of WSL, which start and stop without a word. Empty on Linux.
+    fn refresh_distributions(&mut self, cx: &mut Context<Self>) {
+        if !cfg!(windows) {
+            return;
+        }
+        let installed = cx.background_spawn(async { wsl::installed() });
+        cx.spawn(async move |this, cx| {
+            let mut found = installed.await;
+            // The names do not wait for WSL to say which ones run.
+            let _ = this.update(cx, |view, cx| {
+                let names = |list: &[wsl::Distribution]| -> Vec<String> {
+                    list.iter().map(|item| item.name.clone()).collect()
+                };
+                if names(&view.distributions) != names(&found) {
+                    view.distributions = found.clone();
+                    cx.notify();
+                }
+            });
+            let running = cx.background_spawn(async move {
+                wsl::find_running(&mut found);
+                found
+            });
+            let distributions = running.await;
+            let _ = this.update(cx, |view, cx| {
+                if view.distributions != distributions {
+                    view.distributions = distributions;
                     cx.notify();
                 }
             });
@@ -206,6 +255,13 @@ impl AppView {
                 if tab.state.generation != generation {
                     return;
                 }
+                #[cfg(windows)]
+                if result.is_ok() {
+                    view.note_started(id, cx);
+                }
+                let Some(tab) = view.tabs.iter_mut().find(|tab| tab.state.id == id) else {
+                    return;
+                };
                 if tab.state.end_reading() && view.tab().state.id == id {
                     view.list_place(cx);
                 }
@@ -555,8 +611,9 @@ impl AppView {
 
     pub(super) fn open_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(folder) = self.target_folder() {
+            let terminal = self.settings.terminal.clone();
             self.run_outside(
-                move || horreo_desktop::open::terminal(&folder),
+                move || horreo_desktop::terminals::open(&folder, &terminal),
                 |error| t!("open.terminal_failed", error = error).into_owned(),
                 window,
                 cx,

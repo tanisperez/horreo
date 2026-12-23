@@ -7,8 +7,8 @@ and are tested without one.
 horreo-app      window, views and state
  ├─ horreo-cli      command line: --help, --version, --file-manager
  │   └─ horreo-desktop
- ├─ horreo-desktop  Win+E and Meta+E, folders by default, open with, clipboard, eject
- ├─ horreo-net      shared folders: GVfs on Linux, UNC paths on Windows
+ ├─ horreo-desktop  Win+E and Meta+E, folders by default, open with, terminals, clipboard, eject
+ ├─ horreo-net      shared folders: GVfs on Linux, UNC paths and WSL on Windows
  ├─ horreo-fs       list, watch, search, copy, move, trash, compress
  └─ horreo-core     entries, sorting, names, addresses, history (no IO)
 ```
@@ -54,6 +54,9 @@ left half done.
 A connected shared folder is a normal path. Listing, copying and opening files need nothing special,
 and files are never copied to a temporary folder to open them.
 
+The distributions of WSL are UNC paths too, `\\wsl.localhost\<name>`. Their names come from the
+registry, which starts none of them.
+
 - **Linux:** `gio mount smb://nas/photos`, which GVfs shows under
   `/run/user/<id>/gvfs/smb-share:server=nas,share=photos`. Hórreo calls the `gio` command and links
   no GNOME library. Passwords go to the keyring through `secret-tool`, with the scheme GNOME uses.
@@ -85,11 +88,11 @@ bar, so Hórreo does this instead:
    It waits for the key without polling and uses about 12 MB.
 3. A lock in `%LOCALAPPDATA%\horreo` keeps it to one process, and tells the others that it runs.
 
-There is no keyboard hook: a hook reads every key, and security software may block it. The Explorer
-button of the task bar still opens Explorer.
-
 Windows starts it up to a minute after the user signs in, and the policy `DisableCurrentUserRun` of a
 company keeps it from starting. So a window of Hórreo starts it too when it does not run.
+
+There is no keyboard hook: a hook reads every key, and security software may block it. The Explorer
+button of the task bar still opens Explorer.
 
 ### The folders of other applications on Windows
 

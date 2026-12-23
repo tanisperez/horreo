@@ -199,6 +199,9 @@ pub struct Settings {
     pub show_sidebar: bool,
     /// Whether deleting asks before moving to the trash. Deleting for good always asks.
     pub confirm_trash: bool,
+    /// The terminal of "Open terminal here", as `horreo_desktop::terminals` names it. Empty for the
+    /// one of the system.
+    pub terminal: String,
     pub log_level: LogLevel,
     pub check_updates: bool,
     pub show_whats_new: bool,
@@ -227,6 +230,7 @@ impl Default for Settings {
             show_hidden: false,
             show_sidebar: true,
             confirm_trash: false,
+            terminal: String::new(),
             log_level: LogLevel::default(),
             check_updates: true,
             show_whats_new: true,
@@ -368,6 +372,10 @@ fn parse_settings(content: &str) -> Settings {
     set(&mut settings.show_sidebar, flag("show_sidebar"));
     set(&mut settings.confirm_trash, flag("confirm_trash"));
     set(
+        &mut settings.terminal,
+        text("terminal").map(|id| id.trim().to_string()),
+    );
+    set(
         &mut settings.log_level,
         text("log_level").and_then(LogLevel::parse),
     );
@@ -421,6 +429,7 @@ mod tests {
             show_hidden: true,
             show_sidebar: false,
             confirm_trash: true,
+            terminal: "codes.tanis.tterm.desktop".into(),
             log_level: LogLevel::Debug,
             check_updates: false,
             show_whats_new: false,

@@ -200,6 +200,36 @@ _version: 2
   es: "No se pudo abrir %{name}: %{error}"
   gl: "Non se puido abrir %{name}: %{error}"
   it: "Impossibile aprire %{name}: %{error}"
+"open.another":
+  en: "Other application..."
+  es: "Otra aplicación..."
+  gl: "Outra aplicación..."
+  it: "Altra applicazione..."
+"open.applies":
+  en: "For every file of this type"
+  es: "Para todos los archivos de este tipo"
+  gl: "Para todos os ficheiros deste tipo"
+  it: "Per tutti i file di questo tipo"
+"open.windows_asks":
+  en: "Windows asks which application opens the %{extension} files"
+  es: "Windows pregunta la aplicación para los archivos %{extension}"
+  gl: "Windows pregunta a aplicación para os ficheiros %{extension}"
+  it: "Windows chiede l'applicazione per i file %{extension}"
+"open.change":
+  en: "Change..."
+  es: "Cambiar..."
+  gl: "Cambiar..."
+  it: "Cambia..."
+"open.none":
+  en: "None"
+  es: "Ninguna"
+  gl: "Ningunha"
+  it: "Nessuna"
+"open.default_failed":
+  en: "The application could not be changed: %{error}"
+  es: "No se pudo cambiar la aplicación: %{error}"
+  gl: "Non se puido cambiar a aplicación: %{error}"
+  it: "Impossibile cambiare l'applicazione: %{error}"
 "open.terminal_failed":
   en: "No terminal could be opened: %{error}"
   es: "No se pudo abrir una terminal: %{error}"

@@ -7,6 +7,8 @@
 use crate::{DesktopError, State};
 
 #[cfg(target_os = "linux")]
+pub(crate) use linux::set_handler;
+#[cfg(target_os = "linux")]
 pub use linux::{set, state};
 
 #[cfg(windows)]
@@ -142,7 +144,7 @@ mod linux {
     pub fn state() -> State {
         let first = read()
             .ok()
-            .and_then(|text| handlers(&text).into_iter().next());
+            .and_then(|text| handlers(&text, FOLDER).into_iter().next());
         match first.as_deref() == Some(DESKTOP_FILE) {
             true => State::On,
             false => State::Off,
@@ -155,19 +157,31 @@ mod linux {
         if on && installed_entry().is_none() {
             return Err(DesktopError::NotInstalled);
         }
+        write(&with_handler(&read()?, FOLDER, DESKTOP_FILE, on))?;
+        log::info!("folders open with Hórreo: {on}");
+        Ok(())
+    }
+
+    /// Makes the application of `entry` the first choice for a type of file.
+    pub(crate) fn set_handler(mime: &str, entry: &str) -> Result<(), DesktopError> {
+        write(&with_handler(&read()?, mime, entry, true))?;
+        log::info!("{mime} opens with {entry}");
+        Ok(())
+    }
+
+    fn write(text: &str) -> Result<(), DesktopError> {
         let path = file()?;
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }
         // Written in place, not replaced: it may be a link to the user's dotfiles.
-        fs::write(&path, with_handler(&read()?, on))?;
+        fs::write(&path, text)?;
         crate::refresh_catalogue();
-        log::info!("folders open with Hórreo: {on}");
         Ok(())
     }
 
-    /// The line of the folders inside the section, as an index in the lines of `text`.
-    fn find(text: &str) -> Option<usize> {
+    /// The line of `mime` inside the section, as an index in the lines of `text`.
+    fn find(text: &str, mime: &str) -> Option<usize> {
         let mut inside = false;
         text.lines().position(|line| {
             if line.trim_start().starts_with('[') {
@@ -176,12 +190,12 @@ mod linux {
             inside
                 && line
                     .split_once('=')
-                    .is_some_and(|(key, _)| key.trim() == FOLDER)
+                    .is_some_and(|(key, _)| key.trim() == mime)
         })
     }
 
-    fn handlers(text: &str) -> Vec<String> {
-        find(text)
+    fn handlers(text: &str, mime: &str) -> Vec<String> {
+        find(text, mime)
             .and_then(|index| text.lines().nth(index)?.split_once('='))
             .map(|(_, value)| value)
             .unwrap_or_default()
@@ -192,16 +206,16 @@ mod linux {
             .collect()
     }
 
-    /// `text` with Hórreo as the first handler of folders or without it. Every other line stays.
-    fn with_handler(text: &str, on: bool) -> String {
-        let mut handlers = handlers(text);
-        handlers.retain(|handler| handler != DESKTOP_FILE);
+    /// `text` with `entry` as the first handler of `mime` or without it. Every other line stays.
+    fn with_handler(text: &str, mime: &str, entry: &str, on: bool) -> String {
+        let mut handlers = handlers(text, mime);
+        handlers.retain(|handler| handler != entry);
         if on {
-            handlers.insert(0, DESKTOP_FILE.to_string());
+            handlers.insert(0, entry.to_string());
         }
-        let line = (!handlers.is_empty()).then(|| format!("{FOLDER}={};", handlers.join(";")));
+        let line = (!handlers.is_empty()).then(|| format!("{mime}={};", handlers.join(";")));
         let mut lines: Vec<&str> = text.lines().collect();
-        match (find(text), &line) {
+        match (find(text, mime), &line) {
             (Some(index), Some(line)) => lines[index] = line,
             (Some(index), None) => {
                 lines.remove(index);
@@ -225,31 +239,49 @@ mod linux {
 
         use super::*;
 
+        fn with_horreo(text: &str, on: bool) -> String {
+            with_handler(text, FOLDER, DESKTOP_FILE, on)
+        }
+
+        fn folders(text: &str) -> Vec<String> {
+            handlers(text, FOLDER)
+        }
+
         const BEFORE: &str = "[Added Associations]\ninode/directory=code.desktop;\n\n\
                               [Default Applications]\ntext/plain=ted.desktop\n\
                               inode/directory=org.kde.dolphin.desktop\n";
 
         #[test]
         fn the_previous_choice_comes_back() {
-            let on = with_handler(BEFORE, true);
-            assert_eq!(handlers(&on), [DESKTOP_FILE, "org.kde.dolphin.desktop"]);
-            assert_eq!(with_handler(&on, true), on, "twice is the same");
-            let off = with_handler(&on, false);
-            assert_eq!(handlers(&off), ["org.kde.dolphin.desktop"]);
+            let on = with_horreo(BEFORE, true);
+            assert_eq!(folders(&on), [DESKTOP_FILE, "org.kde.dolphin.desktop"]);
+            assert_eq!(with_horreo(&on, true), on, "twice is the same");
+            let off = with_horreo(&on, false);
+            assert_eq!(folders(&off), ["org.kde.dolphin.desktop"]);
             assert!(off.contains("text/plain=ted.desktop"));
             assert!(off.contains("[Added Associations]\ninode/directory=code.desktop;"));
         }
 
         #[test]
+        fn a_type_changes_alone() {
+            let text = with_handler(BEFORE, "text/plain", "kate.desktop", true);
+            assert_eq!(
+                handlers(&text, "text/plain"),
+                ["kate.desktop", "ted.desktop"]
+            );
+            assert_eq!(folders(&text), folders(BEFORE));
+        }
+
+        #[test]
         fn a_missing_file_or_section_is_created_and_then_left_empty() {
-            let on = with_handler("", true);
+            let on = with_horreo("", true);
             assert_eq!(
                 on,
                 format!("[Default Applications]\ninode/directory={DESKTOP_FILE};\n")
             );
-            assert_eq!(with_handler(&on, false), "[Default Applications]\n");
-            let on = with_handler("[Default Applications]\na/b=c\n", true);
-            assert_eq!(handlers(&on), [DESKTOP_FILE]);
+            assert_eq!(with_horreo(&on, false), "[Default Applications]\n");
+            let on = with_horreo("[Default Applications]\na/b=c\n", true);
+            assert_eq!(folders(&on), [DESKTOP_FILE]);
             assert!(on.ends_with("a/b=c\n"));
         }
     }

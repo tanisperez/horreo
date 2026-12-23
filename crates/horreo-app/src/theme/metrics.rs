@@ -72,6 +72,9 @@ pub const FIND_BAR_HEIGHT: f32 = 44.0;
 pub const WHATS_NEW_WIDTH: f32 = 760.0;
 pub const WHATS_NEW_HEIGHT: f32 = 620.0;
 pub const PROPERTIES_WIDTH: f32 = 440.0;
+/// The list of applications, beside its label.
+#[cfg(target_os = "linux")]
+pub const PROPERTIES_SELECT_WIDTH: f32 = 300.0;
 
 /// The folder of a match, in the list of a search.
 pub const LIST_FOLDER_WIDTH: f32 = 220.0;

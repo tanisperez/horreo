@@ -1,4 +1,4 @@
-//! Opening files with other applications, and a terminal in a folder.
+//! Opening files with other applications, and which one opens each type.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -31,12 +31,23 @@ pub fn default(path: &Path) -> io::Result<()> {
     start(command)
 }
 
-/// The dialog of Windows to choose an application.
+/// The dialog of Windows to choose an application, for once or for every file of the type. It is
+/// asked for as the Explorer does: the one of `rundll32` only offers to open it once.
 #[cfg(windows)]
 pub fn choose(path: &Path) -> io::Result<()> {
-    let mut command = Command::new("rundll32");
-    command.arg("shell32.dll,OpenAs_RunDLL").arg(path);
-    start(command)
+    use winsafe::{self as w, co};
+
+    let failed = |error: &dyn std::fmt::Display| io::Error::other(error.to_string());
+    let _com = w::CoInitializeEx(co::COINIT::APARTMENTTHREADED).map_err(|error| failed(&error))?;
+    w::ShellExecuteEx(&w::SHELLEXECUTEINFO {
+        // The verb belongs to the menu of the file, and this thread may end right after.
+        mask: co::SEE_MASK::INVOKEIDLIST | co::SEE_MASK::NOASYNC,
+        verb: Some("openas"),
+        file: &path.to_string_lossy(),
+        show: co::SW::SHOWNORMAL,
+        ..Default::default()
+    })
+    .map_err(|error| failed(&error))
 }
 
 /// Opens a file with `application`.
@@ -47,63 +58,8 @@ pub fn with(application: &Application, path: &Path) -> io::Result<()> {
     start(command)
 }
 
-/// Opens a terminal in `folder`.
-pub fn terminal(folder: &Path) -> io::Result<()> {
-    let mut last = io::Error::from(io::ErrorKind::NotFound);
-    for (program, arguments) in terminals() {
-        let mut command = Command::new(&program);
-        command.args(arguments).current_dir(folder);
-        if program == "wt" {
-            command.arg("-d").arg(folder);
-        }
-        match start(command) {
-            Ok(()) => return Ok(()),
-            Err(error) => last = error,
-        }
-    }
-    Err(last)
-}
-
-#[cfg(windows)]
-fn terminals() -> Vec<(String, Vec<&'static str>)> {
-    vec![
-        ("wt".into(), vec![]),
-        ("cmd".into(), vec!["/c", "start", "powershell"]),
-    ]
-}
-
-/// The user's choice, the standard launcher and then the terminals of the desktops, which start
-/// in the current folder.
-#[cfg(not(windows))]
-fn terminals() -> Vec<(String, Vec<&'static str>)> {
-    let own = std::env::var("TERMINAL")
-        .ok()
-        .filter(|terminal| !terminal.is_empty());
-    let mut known = vec![
-        "konsole",
-        "ptyxis",
-        "gnome-terminal",
-        "xfce4-terminal",
-        "ghostty",
-        "kitty",
-        "alacritty",
-        "foot",
-        "wezterm",
-        "xterm",
-    ];
-    // Each desktop its own first.
-    if std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop.contains("GNOME")) {
-        known.rotate_left(1);
-    }
-    own.into_iter()
-        .chain(["xdg-terminal-exec".to_string()])
-        .chain(known.into_iter().map(str::to_string))
-        .map(|program| (program, Vec::new()))
-        .collect()
-}
-
 /// Starts a program that lives on its own.
-fn start(mut command: Command) -> io::Result<()> {
+pub(crate) fn start(mut command: Command) -> io::Result<()> {
     let child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -121,18 +77,7 @@ fn reap(mut child: Child) {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn data_folders() -> Vec<PathBuf> {
-    let system = std::env::var_os("XDG_DATA_DIRS").unwrap_or_default();
-    dirs::data_dir()
-        .into_iter()
-        .chain(std::env::split_paths(&system))
-        .chain(["/usr/local/share".into(), "/usr/share".into()])
-        .filter(|path| path.is_absolute())
-        .collect()
-}
-
-#[cfg(target_os = "linux")]
-pub use applications::for_file;
+pub use applications::{all, for_file, set_default};
 
 #[cfg(target_os = "linux")]
 mod applications {
@@ -140,6 +85,7 @@ mod applications {
     use std::fs;
 
     use super::*;
+    use crate::{DesktopError, entry, folders};
 
     /// The applications that say they open a file like `path`, the default one first. It asks
     /// the system for the type of the file, so it goes in the background.
@@ -154,27 +100,45 @@ mod applications {
             .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
             .ok()
             .filter(|entry| !entry.is_empty());
-        let folders = data_folders();
         let mut seen = HashSet::new();
         let mut names = HashSet::new();
         default
             .into_iter()
-            .chain(folders.iter().flat_map(|folder| {
+            .chain(entry::data_folders().iter().flat_map(|folder| {
                 let cache = folder.join("applications/mimeinfo.cache");
                 declared(&fs::read_to_string(cache).unwrap_or_default(), &mime)
             }))
             .filter(|entry| entry != crate::DESKTOP_FILE && seen.insert(entry.clone()))
-            .filter_map(|entry| {
-                let path = folders
-                    .iter()
-                    .map(|folder| folder.join("applications").join(&entry))
-                    .find(|path| path.exists())?;
-                let name = name(&fs::read_to_string(&path).ok()?, languages)?;
-                Some(Application { name, entry: path })
-            })
+            .filter_map(|id| entry::find(&id, languages))
+            .map(application)
             // Some applications install the same thing under two ids, as Google Chrome does.
             .filter(|application| names.insert(application.name.clone()))
             .collect()
+    }
+
+    /// Every application of the menus, for a file that none of the usual ones should open.
+    pub fn all(languages: &[String]) -> Vec<Application> {
+        let mut names = HashSet::new();
+        entry::installed(languages)
+            .into_iter()
+            .filter(|entry| entry.shown && entry.id != crate::DESKTOP_FILE)
+            .map(application)
+            .filter(|application| names.insert(application.name.clone()))
+            .collect()
+    }
+
+    /// Makes `application` open every file of the type of `path`.
+    pub fn set_default(application: &Application, path: &Path) -> Result<(), DesktopError> {
+        let mime = mime_of(path).ok_or(DesktopError::Unsupported)?;
+        let id = application.entry.file_name().and_then(|name| name.to_str());
+        folders::set_handler(&mime, id.ok_or(DesktopError::Unsupported)?)
+    }
+
+    fn application(entry: entry::DesktopEntry) -> Application {
+        Application {
+            name: entry.name,
+            entry: entry.path,
+        }
     }
 
     fn mime_of(path: &Path) -> Option<String> {
@@ -201,32 +165,6 @@ mod applications {
             .collect()
     }
 
-    /// The name of a desktop entry in the first of `languages` (`gl-ES`, `es`) it has, `None`
-    /// for one that is hidden from menus by being uninstalled.
-    fn name(entry: &str, languages: &[String]) -> Option<String> {
-        let main: Vec<(&str, &str)> = entry
-            .lines()
-            .skip_while(|line| line.trim() != "[Desktop Entry]")
-            .skip(1)
-            .take_while(|line| !line.starts_with('['))
-            .filter_map(|line| line.split_once('='))
-            .map(|(key, value)| (key.trim(), value.trim()))
-            .collect();
-        let value = |key: &str| {
-            main.iter()
-                .find(|(found, _)| *found == key)
-                .map(|(_, value)| value.to_string())
-        };
-        if value("Hidden").as_deref() == Some("true") {
-            return None;
-        }
-        languages
-            .iter()
-            .filter_map(|language| language.split(['-', '_']).next())
-            .find_map(|language| value(&format!("Name[{language}]")))
-            .or_else(|| value("Name"))
-    }
-
     #[cfg(test)]
     mod tests {
         use pretty_assertions::assert_eq;
@@ -243,18 +181,111 @@ mod applications {
             );
             assert!(declared(cache, "text").is_empty());
         }
+    }
+}
+
+#[cfg(windows)]
+pub use associations::current;
+
+#[cfg(windows)]
+mod associations {
+    use std::path::Path;
+
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_CLASSES_ROOT, HKEY_CURRENT_USER};
+    use winsafe::{self as w, co, prelude::*};
+
+    const CHOICES: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts";
+
+    /// The name of the application that opens files like `path`, `None` when there is none or
+    /// Windows does not say.
+    pub fn current(path: &Path) -> Option<String> {
+        let extension = path.extension()?.to_str()?;
+        let id = class(extension)?;
+        let classes = RegKey::predef(HKEY_CLASSES_ROOT);
+        // The ones of the Store have no program with a name.
+        let packaged = classes
+            .open_subkey(format!(r"{id}\Application"))
+            .and_then(|key| key.get_value::<String, _>("AppUserModelID"))
+            .ok()
+            .and_then(|application| packaged_name(&application));
+        packaged.or_else(|| {
+            let command: String = classes
+                .open_subkey(format!(r"{id}\shell\open\command"))
+                .and_then(|key| key.get_value(""))
+                .ok()?;
+            program_name(program(&command)?)
+        })
+    }
+
+    /// The class of the files with `extension`: the one the user chose, or the one of the system.
+    fn class(extension: &str) -> Option<String> {
+        let user = RegKey::predef(HKEY_CURRENT_USER);
+        let choice = |key: &str| {
+            user.open_subkey(format!(r"{CHOICES}\.{extension}\{key}"))
+                .and_then(|key| key.get_value::<String, _>("ProgId"))
+                .ok()
+        };
+        // Newer versions of Windows 11 write the first one.
+        choice(r"UserChoiceLatest\ProgId")
+            .or_else(|| choice("UserChoice"))
+            .or_else(|| {
+                RegKey::predef(HKEY_CLASSES_ROOT)
+                    .open_subkey(format!(".{extension}"))
+                    .and_then(|key| key.get_value(""))
+                    .ok()
+            })
+            .filter(|class| !class.is_empty())
+    }
+
+    fn packaged_name(application: &str) -> Option<String> {
+        let _com = w::CoInitializeEx(co::COINIT::APARTMENTTHREADED).ok()?;
+        let item = w::SHCreateItemFromParsingName::<w::IShellItem>(
+            &format!(r"shell:AppsFolder\{application}"),
+            None::<&w::IBindCtx>,
+        )
+        .ok()?;
+        item.GetDisplayName(co::SIGDN::NORMALDISPLAY).ok()
+    }
+
+    /// The description of a program, which is the name Windows shows, or its file name.
+    fn program_name(program: &str) -> Option<String> {
+        let described = w::HVERSIONINFO::GetFileVersionInfo(program)
+            .ok()
+            .and_then(|info| {
+                let language = *info.langs_and_cps().ok()?.first()?;
+                info.str_val(language, "FileDescription").ok()
+            })
+            .filter(|name| !name.trim().is_empty());
+        described.or_else(|| Some(Path::new(program).file_stem()?.to_str()?.to_string()))
+    }
+
+    /// The program of a command: what is quoted, or what goes up to `.exe`.
+    fn program(command: &str) -> Option<&str> {
+        match command.trim_start().strip_prefix('"') {
+            Some(rest) => rest.split('"').next(),
+            None => {
+                let end = command.to_ascii_lowercase().find(".exe")? + ".exe".len();
+                command.get(..end).map(str::trim_start)
+            }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
 
         #[test]
-        fn the_name_is_the_one_of_the_language() {
-            let entry = "[Desktop Entry]\nName=Files\nName[es]=Archivos\n\
-                         [Desktop Action new]\nName=New window\n";
-            let name = |language: &str| name(entry, &[language.to_string()]);
-            assert_eq!(name("es-ES").as_deref(), Some("Archivos"));
-            assert_eq!(name("gl").as_deref(), Some("Files"));
+        fn the_program_of_a_command() {
             assert_eq!(
-                super::name("[Desktop Entry]\nName=x\nHidden=true", &[]),
-                None
+                program(r#""C:\My app\a.exe" --open "%1""#),
+                Some(r"C:\My app\a.exe")
             );
+            assert_eq!(
+                program(r"C:\Windows\notepad.exe %1"),
+                Some(r"C:\Windows\notepad.exe")
+            );
+            assert_eq!(program("nothing"), None);
         }
     }
 }

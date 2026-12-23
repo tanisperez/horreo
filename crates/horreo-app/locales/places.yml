@@ -65,6 +65,11 @@ _version: 2
   es: "Este equipo"
   gl: "Este equipo"
   it: "Questo PC"
+"sidebar.wsl":
+  en: "Linux (WSL)"
+  es: "Linux (WSL)"
+  gl: "Linux (WSL)"
+  it: "Linux (WSL)"
 "sidebar.network":
   en: "Network"
   es: "Red"

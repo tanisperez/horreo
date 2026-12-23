@@ -12,6 +12,9 @@ horreo-core = { path = "../horreo-core" }
 log = { workspace = true }
 thiserror = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+winreg = { workspace = true }
+
 [dev-dependencies]
 pretty_assertions = { workspace = true }
 

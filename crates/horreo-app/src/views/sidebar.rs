@@ -17,7 +17,7 @@ use telaio_ui::components::ScrollbarOverlay;
 
 use crate::actions::ConnectToServer;
 use crate::state::format;
-use crate::state::place::{Place, share_name};
+use crate::state::place::{Place, share_name, wsl_name};
 use crate::theme::PaletteExt;
 use crate::theme::metrics::{RADIUS_SM, RENAME_PADDING, SIDEBAR_ICON, SIDEBAR_ROW_HEIGHT};
 
@@ -68,6 +68,8 @@ impl AppView {
                     volume_icon(volume)
                 } else if share_name(path).is_some() {
                     IconName::Server
+                } else if wsl_name(path).is_some() {
+                    IconName::SquareTerminal
                 } else {
                     IconName::Folder
                 }
@@ -151,6 +153,23 @@ impl AppView {
                 cx,
             ));
         }
+        #[cfg(windows)]
+        if !self.distributions.is_empty() {
+            rows.push(section(t!("sidebar.wsl"), cx));
+            for distribution in &self.distributions {
+                let path = horreo_net::wsl::path(&distribution.name);
+                let running = distribution.running.then(|| running_dot(cx));
+                rows.push(self.side_row(
+                    format!("wsl-{}", distribution.name),
+                    IconName::SquareTerminal,
+                    distribution.name.clone(),
+                    is(&path),
+                    running,
+                    Place::Folder(path),
+                    cx,
+                ));
+            }
+        }
         rows.push(section(t!("sidebar.network"), cx));
         for server in &self.settings.servers {
             if let Ok(address) = SmbAddress::parse(server) {
@@ -172,7 +191,7 @@ impl AppView {
                     h_flex()
                         .flex_none()
                         .gap(px(6.0))
-                        .child(div().size(px(7.0)).rounded_full().bg(palette.success))
+                        .child(running_dot(cx))
                         .child(eject_button(format!("disconnect-{server}"), cx).on_click(
                             cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
@@ -477,6 +496,16 @@ fn eject_button(id: String, cx: &App) -> Stateful<Div> {
                 .with_size(px(12.0))
                 .text_color(palette.fg_muted),
         )
+}
+
+/// A connected server, or a distribution that runs.
+fn running_dot(cx: &App) -> AnyElement {
+    div()
+        .flex_none()
+        .size(px(7.0))
+        .rounded_full()
+        .bg(cx.palette().success)
+        .into_any_element()
 }
 
 fn section(label: impl Into<SharedString>, cx: &App) -> AnyElement {

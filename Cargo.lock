@@ -3288,6 +3288,7 @@ dependencies = [
  "log",
  "pretty_assertions",
  "thiserror 2.0.21",
+ "winreg",
 ]
 
 [[package]]

@@ -22,6 +22,7 @@ use crate::theme::PaletteExt;
 use crate::theme::metrics::{CONFLICT_ICON, PROPERTIES_WIDTH};
 
 use super::item_icon::item_icon;
+use super::opener::Opener;
 use super::preview::fact;
 use super::root::AppView;
 
@@ -33,6 +34,8 @@ struct Properties {
     /// The bytes and the files, once counted.
     total: Option<(u64, u64)>,
     control: Arc<Control>,
+    /// What opens it, for a single file.
+    opener: Option<Entity<Opener>>,
 }
 
 impl Drop for Properties {
@@ -77,6 +80,10 @@ impl AppView {
             .map(|folder| folder.display().to_string())
             .unwrap_or_default();
         let single = entries.len() == 1;
+        let opener = match entries.as_slice() {
+            [entry] if !entry.is_folder() => Opener::new(entry.path.clone(), window, cx),
+            _ => None,
+        };
         let counting = control.clone();
         let properties = cx.new(|cx: &mut Context<Properties>| {
             let read = cx.background_spawn(async move {
@@ -105,8 +112,13 @@ impl AppView {
                 details: None,
                 total: None,
                 control,
+                opener,
             }
         });
+        if let Some(opener) = properties.read(cx).opener.clone() {
+            cx.observe_in(&opener, window, |_, _, window, _| window.refresh())
+                .detach();
+        }
         // The dialog redraws with its window, so it follows the count.
         cx.observe_in(&properties, window, |_, _, window, _| window.refresh())
             .detach();
@@ -171,11 +183,19 @@ impl AppView {
                                                 .into_iter()
                                                 .map(|(label, value)| fact(label, value, cx)),
                                         ),
-                                ),
+                                )
+                                .children(state.opener.clone().map(|opener| {
+                                    div()
+                                        .pt(px(14.0))
+                                        .border_t_1()
+                                        .border_color(palette.border)
+                                        .child(opener)
+                                })),
                         )
                         .child(
                             modal_footer(cx).child(
                                 PrimaryButton::new("properties-close", t!("common.close"))
+                                    .autofocus()
                                     .on_click(|_, window, cx| window.close_dialog(cx)),
                             ),
                         )

@@ -7,6 +7,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use horreo_core::SmbAddress;
 use horreo_core::crumbs::name_of;
+use horreo_desktop::terminals::{self, Terminal};
 use horreo_desktop::{DesktopError, State, folders, shortcut};
 use horreo_net::Support;
 use rust_i18n::t;
@@ -30,7 +31,10 @@ use super::title_bar::view_icon;
 
 const ABOUT_ICON: f32 = 48.0;
 const SELECT_WIDTH: f32 = 200.0;
+const TERMINAL_WIDTH: f32 = 240.0;
 const BUNDLED_FONT: &str = "Geist";
+/// The option of the terminal of the system. The settings keep an empty text for it.
+const AUTOMATIC: &str = "automatic";
 
 /// What the modal needs while it is open.
 #[derive(Default)]
@@ -43,13 +47,16 @@ pub struct SettingsPage {
     /// The shortcut changes when the user signs in again, on Windows.
     shortcut_waits: bool,
     folders: Option<State>,
+    /// The installed terminals and the name of the one of the system.
+    terminals: (Vec<Terminal>, Option<String>),
 }
 
 struct Selects {
     language: SelectHandle,
     font: SelectHandle,
+    terminal: SelectHandle,
     installed: Vec<String>,
-    _picked: [Subscription; 2],
+    _picked: [Subscription; 3],
 }
 
 /// One of the integrations with the desktop.
@@ -67,6 +74,7 @@ impl AppView {
         self.settings_page.scroll.set_offset(Point::default());
         self.settings_page.selects = Some(self.new_selects(window, cx));
         self.read_integrations(cx);
+        self.read_terminals(window, cx);
         let weak = cx.weak_entity();
         window.open_dialog(cx, move |dialog, window, _| {
             let weak = weak.clone();
@@ -95,6 +103,20 @@ impl AppView {
             window,
             cx,
         );
+        let terminal = select_state(
+            self.terminal_options(),
+            Some(self.terminal_key()),
+            false,
+            window,
+            cx,
+        );
+        let terminal_picked = on_pick(&terminal, window, cx, |view, id, _, cx| {
+            view.settings.terminal = match id {
+                AUTOMATIC => String::new(),
+                id => id.to_string(),
+            };
+            view.save_settings(cx);
+        });
         let language_picked = on_pick(&language, window, cx, |view, key, window, cx| {
             if let Some(choice) = LanguageChoice::parse(key) {
                 view.set_language(choice, window, cx);
@@ -107,8 +129,9 @@ impl AppView {
         Selects {
             language,
             font,
+            terminal,
             installed,
-            _picked: [language_picked, font_picked],
+            _picked: [language_picked, font_picked, terminal_picked],
         }
     }
 
@@ -133,6 +156,9 @@ impl AppView {
             let options = fonts(&selects.installed, font);
             set_options(&selects.font, options, true, window, cx);
             pick(&selects.font, font, window, cx);
+            let options = self.terminal_options();
+            set_options(&selects.terminal, options, false, window, cx);
+            pick(&selects.terminal, self.terminal_key(), window, cx);
         }
     }
 
@@ -172,6 +198,46 @@ impl AppView {
         });
         locale::apply(locale::resolve(self.settings.language));
         self.relabel_selects(window, cx);
+    }
+
+    /// The one of the system first, with its name when it is known.
+    fn terminal_options(&self) -> Vec<SelectOption> {
+        let (terminals, automatic) = &self.settings_page.terminals;
+        let label = match automatic {
+            Some(name) => t!("settings.terminal.automatic_name", name = name.as_str()),
+            None => t!("settings.terminal.automatic"),
+        };
+        std::iter::once(SelectOption::new(AUTOMATIC, label.into_owned()))
+            .chain(
+                terminals
+                    .iter()
+                    .map(|terminal| SelectOption::new(terminal.id.clone(), terminal.name.clone())),
+            )
+            .collect()
+    }
+
+    /// The option of the terminal that opens: one no longer installed gives way to the automatic.
+    fn terminal_key(&self) -> &str {
+        let chosen = &self.settings.terminal;
+        let (terminals, _) = &self.settings_page.terminals;
+        match terminals.iter().any(|terminal| terminal.id == *chosen) {
+            true => chosen,
+            false => AUTOMATIC,
+        }
+    }
+
+    fn read_terminals(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let languages = vec![rust_i18n::locale().to_string()];
+        let read = cx.background_spawn(async move { terminals::installed(&languages) });
+        cx.spawn_in(window, async move |this, cx| {
+            let found = read.await;
+            let _ = this.update_in(cx, |view, window, cx| {
+                view.settings_page.terminals = found;
+                view.relabel_selects(window, cx);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn read_integrations(&mut self, cx: &mut Context<Self>) {
@@ -559,7 +625,7 @@ impl AppView {
         if !any && page.shortcut.is_some() {
             rows = rows.child(muted(t!("settings.system.unsupported"), cx));
         }
-        vec![
+        let mut sections = vec![
             rows.into_any_element(),
             section(Some(t!("settings.keyboard").into()))
                 .child(LabeledRow::new(
@@ -572,7 +638,20 @@ impl AppView {
                         })),
                 ))
                 .into_any_element(),
-        ]
+        ];
+        if let Some(selects) = &self.settings_page.selects {
+            let select =
+                SearchableSelect::new("settings-terminal", &selects.terminal).width(TERMINAL_WIDTH);
+            sections.push(
+                section(Some(t!("settings.terminal").into()))
+                    .child(
+                        LabeledRow::new(t!("action.terminal"), select)
+                            .description(t!("settings.terminal.detail")),
+                    )
+                    .into_any_element(),
+            );
+        }
+        sections
     }
 
     fn about_sections(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {

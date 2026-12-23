@@ -16,6 +16,7 @@ mod list;
 mod logo;
 mod navigation;
 mod network;
+mod opener;
 mod operations;
 mod palette;
 mod preview;

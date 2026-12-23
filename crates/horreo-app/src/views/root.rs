@@ -57,6 +57,9 @@ pub struct AppView {
     pub(super) focus: FocusHandle,
     pub(super) user_folders: Vec<(UserFolder, PathBuf)>,
     pub(super) volumes: Vec<Volume>,
+    /// The Linux distributions of WSL, on Windows.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(super) distributions: Vec<horreo_net::wsl::Distribution>,
     /// The shares that are connected.
     pub(super) connected: Vec<SmbAddress>,
     /// The users typed in this session, by server.
@@ -141,6 +144,7 @@ impl AppView {
             focus,
             user_folders: places::user_folders(),
             volumes: Vec::new(),
+            distributions: Vec::new(),
             connected: Vec::new(),
             credentials: HashMap::new(),
             sidebar_width: SIDEBAR_WIDTH,
@@ -179,13 +183,13 @@ impl AppView {
             _activation: activation,
         };
         view.refresh_volumes(cx);
+        // The one of the session may not have started, or not yet.
+        cx.background_spawn(async { horreo_desktop::shortcut::ensure_listener() })
+            .detach();
         for target in targets {
             view.open_target(target, window, cx);
         }
         if view.tabs.is_empty() {
-        // The one of the session may not have started, or not yet.
-        cx.background_spawn(async { horreo_desktop::shortcut::ensure_listener() })
-            .detach();
             view.open_tab(Self::home(), cx);
         }
         // Opening a tab already lists it.

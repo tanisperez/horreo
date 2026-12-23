@@ -5,13 +5,17 @@
 //! - [`folders`]: which application opens a folder.
 //! - [`eject`]: removable disks.
 //! - [`clipboard`]: the files copied here and in the other file managers.
-//! - [`open`]: other applications, and a terminal in a folder.
+//! - [`open`]: other applications, and which one opens each type of file.
+//! - [`terminals`]: a terminal in a folder.
 
 pub mod clipboard;
 pub mod eject;
+#[cfg(target_os = "linux")]
+mod entry;
 pub mod folders;
 pub mod open;
 pub mod shortcut;
+pub mod terminals;
 
 /// The desktop entry of Hórreo, which KDE and the MIME associations name.
 pub const DESKTOP_FILE: &str = "codes.tanis.horreo.desktop";
@@ -54,7 +58,7 @@ fn refresh_catalogue() {
 /// Where the desktop entry is, when Hórreo is installed.
 #[cfg(target_os = "linux")]
 pub fn installed_entry() -> Option<std::path::PathBuf> {
-    open::data_folders()
+    entry::data_folders()
         .into_iter()
         .map(|folder| folder.join("applications").join(DESKTOP_FILE))
         .find(|path| path.exists())

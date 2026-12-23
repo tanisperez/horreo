@@ -13,6 +13,8 @@ use std::path::PathBuf;
 
 pub use horreo_core::address::{AddressError, SmbAddress};
 
+pub mod wsl;
+
 #[cfg(unix)]
 mod gvfs;
 #[cfg(unix)]
