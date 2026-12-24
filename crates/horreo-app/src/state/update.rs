@@ -8,6 +8,7 @@
 //! install under `/usr/local`) only announce new versions, and a package managed copy (deb, rpm,
 //! Arch) shows nothing.
 
+use horreo_cli::IDENTITY;
 use telaio_app::update::UpdaterSetup;
 use telaio_update::UpdaterConfig;
 
@@ -16,7 +17,8 @@ use telaio_update::UpdaterConfig;
 pub const UPDATER: UpdaterConfig = UpdaterConfig {
     owner: "tanisperez",
     repo: "horreo",
-    app_name: "Hórreo",
+    app_name: IDENTITY.name,
+    dir_name: IDENTITY.slug,
     url_env: "HORREO_UPDATE_URL",
     version: env!("CARGO_PKG_VERSION"),
 };
@@ -31,3 +33,17 @@ pub static SETUP: UpdaterSetup = UpdaterSetup {
     build_flag: option_env!("HORREO_UPDATER"),
     install_command: INSTALL_COMMAND,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The updater looks for `share/<dir_name>/installed-files`, which the install script writes.
+    #[test]
+    fn the_install_script_uses_the_folder_the_updater_looks_in() {
+        let script = include_str!("../../../../site/install.sh");
+        let name = script.lines().find_map(|line| line.strip_prefix("name="));
+        assert_eq!(name, Some(UPDATER.dir_name));
+        assert!(script.contains("$prefix/share/$name/installed-files"));
+    }
+}
