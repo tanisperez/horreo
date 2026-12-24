@@ -3204,7 +3204,7 @@ dependencies = [
 
 [[package]]
 name = "horreo-app"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "async-channel",
  "chrono",
@@ -3231,7 +3231,7 @@ dependencies = [
 
 [[package]]
 name = "horreo-cli"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "horreo-desktop",
  "log",
@@ -3240,7 +3240,7 @@ dependencies = [
 
 [[package]]
 name = "horreo-core"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "pretty_assertions",
  "thiserror 2.0.21",
@@ -3248,7 +3248,7 @@ dependencies = [
 
 [[package]]
 name = "horreo-desktop"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "arboard",
  "async-channel",
@@ -3265,7 +3265,7 @@ dependencies = [
 
 [[package]]
 name = "horreo-fs"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
@@ -3282,7 +3282,7 @@ dependencies = [
 
 [[package]]
 name = "horreo-net"
-version = "0.4.0-dev"
+version = "0.4.0"
 dependencies = [
  "horreo-core",
  "log",
