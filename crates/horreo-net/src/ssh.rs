@@ -30,7 +30,7 @@ enum Answer {
 pub fn check(address: &ServerAddress) -> Result<(), ConnectError> {
     match Known::read(address)?.has_server() {
         true => Ok(()),
-        false => Err(ConnectError::UnknownHost(scan(address)?)),
+        false => Err(ConnectError::UnknownHost(Box::new(scan(address)?))),
     }
 }
 

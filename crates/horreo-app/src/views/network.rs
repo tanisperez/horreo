@@ -36,7 +36,7 @@ struct Connect {
     /// Over SSH: with the keys of the user instead of a password.
     by_key: bool,
     /// The key of a server nobody trusts yet: the dialog asks about it.
-    unknown: Option<HostKey>,
+    unknown: Option<Box<HostKey>>,
     save: bool,
     show_in_sidebar: bool,
     /// The servers that announce themselves, `None` while looking for them.

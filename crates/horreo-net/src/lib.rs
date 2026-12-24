@@ -77,7 +77,7 @@ pub enum ConnectError {
     KeyDenied,
     /// The first time with a server over SSH: the user decides, then [`trust`] and try again.
     #[error("the server is not known")]
-    UnknownHost(HostKey),
+    UnknownHost(Box<HostKey>),
     /// A server over SSH shows another key than the last time.
     #[error("the key of the server is not the one it had")]
     HostChanged,
