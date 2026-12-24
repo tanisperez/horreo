@@ -5,8 +5,8 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use horreo_core::SmbAddress;
 use horreo_core::crumbs::name_of;
+use horreo_core::{Scheme, ServerAddress};
 use horreo_desktop::terminals::{self, Terminal};
 use horreo_desktop::{DesktopError, State, folders, shortcut};
 use horreo_net::Support;
@@ -529,7 +529,7 @@ impl AppView {
             servers = servers.child(muted(t!("settings.no_servers"), cx));
         }
         for (index, server) in self.settings.servers.iter().enumerate() {
-            let name = SmbAddress::parse(server).map_or_else(
+            let name = ServerAddress::parse(server).map_or_else(
                 |_| server.clone(),
                 |found| self.settings.server_name(&found),
             );
@@ -560,7 +560,7 @@ impl AppView {
         );
         let mut sections = Vec::new();
         if cfg!(target_os = "linux") {
-            let state = match horreo_net::support() {
+            let state = match horreo_net::support(Scheme::Smb) {
                 Support::Ready => t!("settings.gvfs_ready"),
                 Support::MissingGvfs => t!("settings.gvfs_missing"),
                 Support::MissingSmb => t!("settings.gvfs_missing_smb"),

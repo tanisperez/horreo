@@ -63,8 +63,9 @@ Usage: horreo [OPTIONS] [PLACE]...
 
 Arguments:
   [PLACE]...  Folders to open, each in its own tab (`horreo .` for the current
-              one), a file to show in its folder, or a shared folder
-              (`smb://nas/photos`). Without any, Hórreo opens the home folder.
+              one), a file to show in its folder, a shared folder
+              (`smb://nas/photos`) or, on Linux, a computer over SSH
+              (`sftp://ana@nas`). Without any, Hórreo opens the home folder.
               After `--`, every argument is a place.
 
 Options:

@@ -8,7 +8,7 @@ horreo-app      window, views and state
  ├─ horreo-cli      command line: --help, --version, --file-manager
  │   └─ horreo-desktop
  ├─ horreo-desktop  Win+E and Meta+E, folders by default, open with, terminals, clipboard, eject
- ├─ horreo-net      shared folders: GVfs on Linux, UNC paths and WSL on Windows
+ ├─ horreo-net      shared folders and SSH: GVfs on Linux, UNC paths and WSL on Windows
  ├─ horreo-fs       list, watch, search, copy, move, trash, compress
  └─ horreo-core     entries, sorting, names, addresses, history (no IO)
 ```
@@ -63,6 +63,23 @@ registry, which starts none of them.
 - **Windows:** `\\nas\photos` directly. The password goes to Windows, which saves it if asked.
 
 A password is never logged nor written in the settings.
+
+### A computer over SSH
+
+Only on Linux, with the SFTP part of GVfs: `gio mount sftp://ana@nas`, shown under
+`gvfs/sftp:host=nas,user=ana`. It has no shares, so its place connects and gives way to a folder:
+the one of the address, or the home folder GVfs reports.
+
+GVfs runs `ssh` itself, and Hórreo runs it too for what GVfs does not tell:
+
+- **The identity of the server.** GVfs shows `???` as the fingerprint with OpenSSH 10. Before the
+  first connection, `ssh` writes the key into a temporary file, Hórreo shows its fingerprint, and
+  that same line goes to `known_hosts` if the user trusts it. A known server skips all of it.
+- **Why it failed.** The message of GVfs is in the language of the system. After a failure, `ssh`
+  signs in without the agent, whose keys GVfs may not reach, and its answer is read.
+
+A server that does not get a sign in counts it against the address (`PerSourcePenalties` of
+OpenSSH), so Hórreo never connects only to check.
 
 ## Hórreo as the file manager
 

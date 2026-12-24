@@ -9,7 +9,7 @@ use std::time::Instant;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use horreo_core::SmbAddress;
+use horreo_core::ServerAddress;
 use horreo_fs::places::{self, UserFolder, Volume};
 use horreo_fs::trash_bin::Trashed;
 use horreo_fs::watch::FolderWatcher;
@@ -21,7 +21,7 @@ use telaio_ui::components::{Splitter, SplitterDrag, WorkspaceSwitcherState};
 use crate::actions::*;
 use crate::state::columns::ListWidths;
 use crate::state::launch::Target;
-use crate::state::place::Place;
+use crate::state::place::{Place, mounted_computer};
 use crate::state::recents::{self, Recents};
 use crate::state::settings::{Settings, ViewMode};
 use crate::state::tab::Tab;
@@ -61,7 +61,7 @@ pub struct AppView {
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(super) distributions: Vec<horreo_net::wsl::Distribution>,
     /// The shares that are connected.
-    pub(super) connected: Vec<SmbAddress>,
+    pub(super) connected: Vec<ServerAddress>,
     /// The users typed in this session, by server.
     pub(super) credentials: HashMap<String, Credentials>,
     pub(super) sidebar_width: f32,
@@ -236,6 +236,9 @@ impl AppView {
     pub(super) fn place_name(&self, place: &Place) -> String {
         match place {
             Place::Server(address) => self.settings.server_name(address),
+            Place::Folder(path) if let Some(address) = mounted_computer(path) => {
+                self.settings.server_name(&address)
+            }
             _ => place.name(),
         }
     }

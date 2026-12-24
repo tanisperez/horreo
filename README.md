@@ -6,9 +6,9 @@
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-blue)](https://github.com/tanisperez/horreo/releases/latest)
 
 A fast, native file explorer for Linux and Windows. Tabs, icon, list, column and gallery views,
-Quick look with the space bar, shared SMB folders, and copies that can be paused, undone and
-continued after a name conflict. No accounts, no telemetry. A *hórreo* is the raised granary of
-Galicia, where things are kept safe.
+Quick look with the space bar, shared SMB folders, computers over SSH on Linux, and copies that can
+be paused, undone and continued after a name conflict. No accounts, no telemetry. A *hórreo* is the
+raised granary of Galicia, where things are kept safe.
 
 [Website](https://horreo.tanis.codes) · [Download](https://horreo.tanis.codes/install.html) ·
 [Documentation](https://horreo.tanis.codes/docs/)
@@ -41,7 +41,8 @@ it with `--uninstall`. There are also signed APT and DNF
 repositories, an Arch package and an AppImage: see the
 [download page](https://horreo.tanis.codes/install.html).
 
-Shared folders need GVfs with its SMB part, which GNOME installs by default and KDE does not:
+Shared folders and computers over SSH need GVfs, the first with its SMB part. GNOME installs it by
+default and KDE does not:
 
 | Distribution | Command |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Hórreo
 
-> Hórreo is a fast, native, open source file explorer for Linux and Windows. It has tabs, icon, list, column and gallery views, Quick look with the space bar, SMB shared folders, and copies that can be paused and undone. No account, no telemetry; the settings are a plain text file.
+> Hórreo is a fast, native, open source file explorer for Linux and Windows. It has tabs, icon, list, column and gallery views, Quick look with the space bar, SMB shared folders, computers over SSH on Linux, and copies that can be paused and undone. No account, no telemetry; the settings are a plain text file.
 
 Hórreo is written in Rust on gpui, the GPU accelerated UI framework of the Zed editor. A hórreo is the raised granary of Galicia. The command is `horreo`, without the accent. There is no version for macOS.
 

@@ -10,13 +10,13 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use horreo_core::{Entry, EntryKind, SmbAddress};
-use horreo_net::{ConnectError, Credentials, Found, Support};
+use horreo_core::{Entry, EntryKind, Scheme, ServerAddress};
+use horreo_net::{ConnectError, Credentials, Found, HostKey, Support};
 use rust_i18n::t;
 use telaio_ui::components::{
     GhostButton, InlineMessage, InlineMessageKind, ModalPlacement, PrimaryButton, ScrollbarOverlay,
-    copy_path, framed_dialog, labelled_checkbox, labelled_radio, modal_body, modal_footer,
-    modal_header_with_icon, text_field,
+    SecondaryButton, SegmentedControl, SegmentedItem, copy_path, framed_dialog, labelled_checkbox,
+    labelled_radio, modal_body, modal_footer, modal_header_with_icon, text_field,
 };
 
 use crate::state::place::Place;
@@ -31,7 +31,12 @@ struct Connect {
     user: Entity<InputState>,
     password: Entity<InputState>,
     domain: Entity<InputState>,
+    scheme: Scheme,
     guest: bool,
+    /// Over SSH: with the keys of the user instead of a password.
+    by_key: bool,
+    /// The key of a server nobody trusts yet: the dialog asks about it.
+    unknown: Option<HostKey>,
     save: bool,
     show_in_sidebar: bool,
     /// The servers that announce themselves, `None` while looking for them.
@@ -40,13 +45,14 @@ struct Connect {
     busy: bool,
     error: Option<SharedString>,
     app: WeakEntity<AppView>,
-    _enter: Vec<Subscription>,
+    _typed: Subscription,
 }
 
 /// Where a connection leads.
 enum Opened {
-    Share(PathBuf),
-    Server(SmbAddress),
+    /// A share, or a computer over SSH.
+    Folder(PathBuf),
+    Server(ServerAddress),
 }
 
 /// The shares of a server as folders. Their path is the address: opening one connects it.
@@ -68,18 +74,41 @@ pub(super) fn share_entries(shares: Vec<Found>) -> Vec<Arc<Entry>> {
 }
 
 /// What to tell about a connection that failed.
-pub(super) fn connect_error(error: &ConnectError) -> String {
+pub(super) fn connect_error(error: &ConnectError, address: &ServerAddress) -> String {
     match error {
         ConnectError::Unsupported => t!("network.unsupported").into_owned(),
         ConnectError::Denied => t!("network.denied").into_owned(),
+        ConnectError::KeyDenied => t!("network.key_denied", server = address.server()).into_owned(),
+        ConnectError::UnknownHost(_) => {
+            t!("network.unknown_detail", server = address.server()).into_owned()
+        }
+        ConnectError::HostChanged => {
+            t!("network.host_changed", server = address.server()).into_owned()
+        }
         ConnectError::Failed(message) => message.clone(),
+    }
+}
+
+/// Whether the user can solve it in the dialog that connects.
+pub(super) fn asks_the_user(error: &ConnectError) -> bool {
+    matches!(
+        error,
+        ConnectError::Denied | ConnectError::KeyDenied | ConnectError::UnknownHost(_)
+    )
+}
+
+/// What the credentials of a server are kept under: each user of a computer has its own.
+fn account(address: &ServerAddress) -> String {
+    match address.scheme {
+        Scheme::Smb => address.host.to_lowercase(),
+        Scheme::Sftp => address.mount().url(),
     }
 }
 
 impl AppView {
     /// The user of a server that was typed in this session, for its other shares.
-    pub(super) fn credentials(&self, address: &SmbAddress) -> Option<Credentials> {
-        self.credentials.get(&address.host.to_lowercase()).cloned()
+    pub(super) fn credentials(&self, address: &ServerAddress) -> Option<Credentials> {
+        self.credentials.get(&account(address)).cloned()
     }
 
     pub(super) fn refresh_connected(&mut self, cx: &mut Context<Self>) {
@@ -99,11 +128,11 @@ impl AppView {
     /// Connects a share and goes to it, asking for a user when the server wants one.
     pub(super) fn open_share(
         &mut self,
-        address: SmbAddress,
+        address: ServerAddress,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if horreo_net::support() != Support::Ready {
+        if horreo_net::support(address.scheme) != Support::Ready {
             self.open_missing_gvfs(window, cx);
             return;
         }
@@ -119,7 +148,7 @@ impl AppView {
                     view.go(Place::Folder(path), cx);
                 }
                 Err(ConnectError::Denied) => view.open_connect(Some(address), None, window, cx),
-                Err(error) => Self::notify_error(connect_error(&error), window, cx),
+                Err(error) => Self::notify_error(connect_error(&error, &address), window, cx),
             });
         })
         .detach();
@@ -128,21 +157,24 @@ impl AppView {
     /// Disconnects every share of a server.
     pub(super) fn disconnect_server(
         &mut self,
-        host: &str,
+        address: &ServerAddress,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.credentials.remove(&host.to_lowercase());
-        let shares: Vec<SmbAddress> = self
+        self.credentials.remove(&account(address));
+        let shares: Vec<ServerAddress> = self
             .connected
             .iter()
-            .filter(|share| share.host.eq_ignore_ascii_case(host))
+            .filter(|share| share.same_server(address))
             .cloned()
             .collect();
         let work = cx.background_spawn(async move {
             shares
                 .iter()
-                .filter_map(|share| horreo_net::disconnect(share).err())
+                .filter_map(|share| {
+                    let error = horreo_net::disconnect(share).err()?;
+                    Some(connect_error(&error, share))
+                })
                 .next_back()
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -152,7 +184,7 @@ impl AppView {
                 // The tab may have been in it.
                 view.list_place(cx);
                 if let Some(error) = failed {
-                    Self::notify_error(connect_error(&error), window, cx);
+                    Self::notify_error(error, window, cx);
                 }
             });
         })
@@ -202,21 +234,32 @@ impl AppView {
     /// Opens the dialog, with an address and the reason when a connection failed.
     pub(super) fn open_connect(
         &mut self,
-        address: Option<SmbAddress>,
-        error: Option<String>,
+        address: Option<ServerAddress>,
+        error: Option<ConnectError>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if horreo_net::support() != Support::Ready {
+        let scheme = address
+            .as_ref()
+            .map_or(Scheme::Smb, |address| address.scheme);
+        if horreo_net::support(scheme) != Support::Ready
+            // The user may want the other kind.
+            && (address.is_some() || horreo_net::support(Scheme::Sftp) != Support::Ready)
+        {
             self.open_missing_gvfs(window, cx);
             return;
         }
         let app = cx.weak_entity();
         let connect = cx.new(|cx| Connect::new(address, error, app, window, cx));
         let content = connect.clone();
-        let focused = connect.clone();
+        let (focused, entered) = (connect.clone(), connect.clone());
         window.open_dialog(cx, move |dialog, window, _| {
-            let content = content.clone();
+            let (content, entered) = (content.clone(), entered.clone());
+            // Enter connects from any field, and never closes the dialog by itself.
+            let dialog = dialog.on_ok(move |_, window, cx| {
+                entered.update(cx, |connect, cx| connect.entered(window, cx));
+                false
+            });
             framed_dialog(
                 dialog.overlay_closable(false),
                 CONNECT_WIDTH,
@@ -321,8 +364,8 @@ impl AppView {
 
 impl Connect {
     fn new(
-        address: Option<SmbAddress>,
-        error: Option<String>,
+        address: Option<ServerAddress>,
+        error: Option<ConnectError>,
         app: WeakEntity<AppView>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -331,6 +374,16 @@ impl Connect {
             .as_ref()
             .and_then(|address| address.user.clone())
             .unwrap_or_default();
+        let scheme = address
+            .as_ref()
+            .map_or(Scheme::Smb, |address| address.scheme);
+        // A password was tried, or asked for.
+        let by_key = error != Some(ConnectError::Denied);
+        let (unknown, error) = match (error, &address) {
+            (Some(ConnectError::UnknownHost(key)), _) => (Some(key), None),
+            (Some(error), Some(address)) => (None, Some(connect_error(&error, address))),
+            _ => (None, None),
+        };
         let text = address.map(|address| address.url()).unwrap_or_default();
         let mut field = |placeholder: &str, value: String, masked: bool| {
             let placeholder = placeholder.to_string();
@@ -341,19 +394,22 @@ impl Connect {
                     .masked(masked)
             })
         };
-        let address = field("smb://nas.local/photos", text, false);
+        let address = field(example(scheme), text, false);
         let user = field("", user, false);
         let password = field("", String::new(), true);
         let domain = field("WORKGROUP", String::new(), false);
-        let enter = [&address, &user, &password, &domain]
-            .map(|field| {
-                cx.subscribe_in(field, window, |connect, _, event, window, cx| {
-                    if matches!(event, InputEvent::PressEnter { .. }) {
-                        connect.start(window, cx);
-                    }
-                })
-            })
-            .into();
+        // An address says by itself which kind of server it is.
+        let typed = cx.subscribe_in(&address, window, |connect, input, event, window, cx| {
+            if matches!(event, InputEvent::Change) {
+                let text = input.read(cx).value().to_string();
+                let scheme = text
+                    .split_once("://")
+                    .and_then(|(scheme, _)| Scheme::parse(scheme));
+                if let Some(scheme) = scheme {
+                    connect.set_scheme(scheme, window, cx);
+                }
+            }
+        });
         let look = cx.background_spawn(async { horreo_net::servers() });
         cx.spawn(async move |this, cx| {
             let found = look.await;
@@ -368,7 +424,10 @@ impl Connect {
             user,
             password,
             domain,
+            scheme,
             guest: false,
+            by_key,
+            unknown,
             save: horreo_net::can_save(),
             show_in_sidebar: true,
             found: None,
@@ -376,31 +435,122 @@ impl Connect {
             busy: false,
             error: error.map(SharedString::from),
             app,
-            _enter: enter,
+            _typed: typed,
         }
+    }
+
+    fn set_scheme(&mut self, scheme: Scheme, window: &mut Window, cx: &mut Context<Self>) {
+        if self.scheme == scheme || (scheme == Scheme::Sftp && !horreo_net::SSH) {
+            return;
+        }
+        self.scheme = scheme;
+        self.error = None;
+        self.address.update(cx, |input, cx| {
+            input.set_placeholder(example(scheme), window, cx);
+        });
+        cx.notify();
+    }
+
+    /// The user chose the kind of server: an address already typed follows.
+    fn choose_scheme(&mut self, scheme: Scheme, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_scheme(scheme, window, cx);
+        let text = self.address.read(cx).value().to_string();
+        if let Some((_, rest)) = text.split_once("://") {
+            let text = format!("{}://{rest}", scheme.name());
+            self.address
+                .update(cx, |input, cx| input.set_value(text, window, cx));
+        }
+    }
+
+    /// Enter. It never trusts a server: that takes its own button.
+    fn entered(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.unknown.is_none() {
+            self.start(window, cx);
+        }
+    }
+
+    /// The address typed, in the kind of server that is chosen.
+    fn typed_address(&self, cx: &App) -> Option<ServerAddress> {
+        let typed = self.address.read(cx).value().trim().to_string();
+        let mut address = match self.scheme {
+            Scheme::Sftp if !typed.is_empty() && !typed.contains("://") => {
+                ServerAddress::parse(&format!("sftp://{typed}"))
+            }
+            _ => ServerAddress::parse(&typed),
+        }
+        .ok()
+        .filter(|address| address.scheme == self.scheme)?;
+        let name = self.user.read(cx).value().trim().to_string();
+        if address.scheme == Scheme::Sftp && !name.is_empty() {
+            address.user = Some(name);
+        }
+        Some(address)
+    }
+
+    /// Remembers the server whose fingerprint is shown, and connects.
+    fn trust(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(address), Some(key)) = (self.typed_address(cx), self.unknown.clone()) else {
+            return;
+        };
+        if self.busy {
+            return;
+        }
+        self.busy = true;
+        cx.notify();
+        let work = cx.background_spawn(async move {
+            horreo_net::trust(&address, &key).map_err(|error| connect_error(&error, &address))
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = work.await;
+            let _ = this.update_in(cx, |connect, window, cx| {
+                connect.busy = false;
+                connect.unknown = None;
+                match result {
+                    Ok(()) => connect.start(window, cx),
+                    Err(error) => connect.error = Some(error.into()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
-        let typed = self.address.read(cx).value().to_string();
-        let address = match SmbAddress::parse(&typed) {
-            Ok(address) => address,
-            Err(_) => {
-                self.error = Some(t!("network.bad_address").into());
-                cx.notify();
-                return;
-            }
+        let Some(mut address) = self.typed_address(cx) else {
+            self.error = Some(t!("network.bad_address", example = example(self.scheme)).into());
+            cx.notify();
+            return;
         };
-        let name = self.user.read(cx).value().trim().to_string();
-        let credentials = match (self.guest, name.is_empty()) {
-            (true, _) => Some(Credentials::Guest),
+        if horreo_net::support(address.scheme) != Support::Ready {
+            window.close_dialog(cx);
+            let _ = self
+                .app
+                .update(cx, |view, cx| view.open_missing_gvfs(window, cx));
+            return;
+        }
+        let ssh = address.scheme == Scheme::Sftp;
+        if ssh && !self.by_key && address.user.is_none() {
+            // As `ssh` does: the user of this computer.
+            address.user = std::env::var("USER").ok();
+        }
+        let name = match ssh {
+            true => address.user.clone().unwrap_or_default(),
+            false => self.user.read(cx).value().trim().to_string(),
+        };
+        let credentials = match (ssh, self.guest, name.is_empty()) {
+            (true, ..) if self.by_key => None,
+            (false, true, _) => Some(Credentials::Guest),
             // The user of the desktop, or a password already saved.
-            (false, true) => None,
-            (false, false) => Some(Credentials::User {
+            (_, _, true) => None,
+            _ => Some(Credentials::User {
                 name,
-                domain: self.domain.read(cx).value().trim().to_string(),
+                domain: match ssh {
+                    true => String::new(),
+                    false => self.domain.read(cx).value().trim().to_string(),
+                },
                 password: self.password.read(cx).value().to_string(),
                 save: self.save,
             }),
@@ -410,10 +560,14 @@ impl Connect {
         cx.notify();
         let (wanted, used) = (address.clone(), credentials.clone());
         let work = cx.background_spawn(async move {
-            match wanted.share {
-                Some(_) => horreo_net::connect(&wanted, used.as_ref()).map(Opened::Share),
+            match (wanted.scheme, &wanted.share) {
+                (Scheme::Sftp, _) | (_, Some(_)) => {
+                    horreo_net::connect(&wanted, used.as_ref()).map(Opened::Folder)
+                }
                 // Listing the shares is what tells whether the user is good.
-                None => horreo_net::shares(&wanted, used.as_ref()).map(|_| Opened::Server(wanted)),
+                (Scheme::Smb, None) => {
+                    horreo_net::shares(&wanted, used.as_ref()).map(|_| Opened::Server(wanted))
+                }
             }
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -423,24 +577,27 @@ impl Connect {
                 cx.notify();
                 let opened = match result {
                     Ok(opened) => opened,
+                    Err(ConnectError::UnknownHost(key)) => {
+                        connect.unknown = Some(key);
+                        return;
+                    }
                     Err(error) => {
-                        connect.error = Some(connect_error(&error).into());
+                        connect.error = Some(connect_error(&error, &address).into());
                         return;
                     }
                 };
                 let sidebar = connect.show_in_sidebar;
                 window.close_dialog(cx);
                 let _ = connect.app.update(cx, |view, cx| {
-                    let host = address.host.to_lowercase();
                     if let Some(credentials) = credentials {
-                        view.credentials.insert(host, credentials);
+                        view.credentials.insert(account(&address), credentials);
                     }
                     if sidebar {
                         view.keep_server(&address, cx);
                     }
                     view.refresh_connected(cx);
                     match opened {
-                        Opened::Share(path) => view.go(Place::Folder(path), cx),
+                        Opened::Folder(path) => view.go(Place::Folder(path), cx),
                         Opened::Server(server) => view.go(Place::Server(server), cx),
                     }
                 });
@@ -518,8 +675,87 @@ impl Connect {
     }
 }
 
+/// An address of a kind of server.
+fn example(scheme: Scheme) -> &'static str {
+    match scheme {
+        Scheme::Smb => "smb://nas.local/photos",
+        Scheme::Sftp => "sftp://raspberry.local",
+    }
+}
+
+impl Connect {
+    /// Asks whether to trust a server over SSH, with its fingerprint to compare.
+    fn render_unknown(&self, key: &HostKey, cx: &mut Context<Self>) -> AnyElement {
+        let palette = cx.palette();
+        let server = self
+            .typed_address(cx)
+            .map(|address| address.server())
+            .unwrap_or_default();
+        let quiet = |text: String| {
+            div()
+                .text_size(px(12.0))
+                .text_color(palette.fg_muted)
+                .child(text)
+        };
+        let body = modal_body()
+            .child(t!("network.unknown_detail", server = server).into_owned())
+            .child(
+                v_flex()
+                    .gap(px(6.0))
+                    .px(px(12.0))
+                    .py(px(11.0))
+                    .rounded(px(RADIUS_MD))
+                    .bg(palette.surface)
+                    .border_1()
+                    .border_color(palette.border_strong)
+                    .child(quiet(
+                        t!("network.fingerprint", kind = key.kind).into_owned(),
+                    ))
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .font_family(cx.theme().mono_font_family.clone())
+                            .child(key.fingerprint.clone()),
+                    ),
+            )
+            .child(quiet(t!("network.trust_detail").into_owned()));
+        v_flex()
+            .child(modal_header_with_icon(
+                IconName::Server,
+                palette.accent_text,
+                t!("network.unknown"),
+                cx,
+            ))
+            .child(body)
+            .child(
+                modal_footer(cx)
+                    .child(
+                        // An Enter too many must not trust a server.
+                        SecondaryButton::new("trust-cancel", t!("common.cancel"))
+                            .autofocus()
+                            .on_click(cx.listener(|connect, _, _, cx| {
+                                connect.unknown = None;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        PrimaryButton::new("trust", t!("network.trust"))
+                            .disabled(self.busy)
+                            .on_click(
+                                cx.listener(|connect, _, window, cx| connect.trust(window, cx)),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
 impl Render for Connect {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(key) = self.unknown.clone() {
+            return self.render_unknown(&key, cx);
+        }
+        let ssh = self.scheme == Scheme::Sftp;
         let palette = cx.palette();
         let label = |text: String| {
             div()
@@ -535,35 +771,78 @@ impl Render for Connect {
                 .child(label(text))
                 .child(text_field(state, cx))
         };
-        let radio = |id: &'static str, guest: bool, text: String, cx: &mut Context<Self>| {
+        // The second one is the guest, or the password over SSH.
+        let radio = |id: &'static str, second: bool, text: String, cx: &mut Context<Self>| {
             let weak = cx.weak_entity();
-            labelled_radio(id, self.guest == guest, text, &palette).on_change(move |_, _, cx| {
+            let chosen = if ssh { !self.by_key } else { self.guest };
+            labelled_radio(id, chosen == second, text, &palette).on_change(move |_, _, cx| {
                 let _ = weak.update(cx, |connect, cx| {
-                    connect.guest = guest;
+                    match ssh {
+                        true => connect.by_key = !second,
+                        false => connect.guest = second,
+                    }
                     cx.notify();
                 });
             })
         };
+        let (first, second) = match ssh {
+            true => (t!("network.key"), t!("network.password")),
+            false => (t!("network.user"), t!("network.guest")),
+        };
         let who = h_flex()
             .gap(px(20.0))
-            .child(radio("as-user", false, t!("network.user").into_owned(), cx))
-            .child(radio(
-                "as-guest",
-                true,
-                t!("network.guest").into_owned(),
-                cx,
-            ));
+            .child(radio("as-user", false, first.into_owned(), cx))
+            .child(radio("as-guest", true, second.into_owned(), cx));
+        let with_password = if ssh { !self.by_key } else { !self.guest };
         let (save, sidebar) = (cx.weak_entity(), cx.weak_entity());
-        let mut body = modal_body()
-            .child(field(t!("network.address").into_owned(), &self.address, cx))
-            .child(
+        let mut body = modal_body();
+        if horreo_net::SSH {
+            let weak = cx.weak_entity();
+            let kinds = [
+                (Scheme::Smb, t!("network.kind_smb")),
+                (Scheme::Sftp, t!("network.kind_ssh")),
+            ];
+            body = body.child(h_flex().child(kinds.into_iter().fold(
+                SegmentedControl::new("server-kind"),
+                |control, (scheme, text)| {
+                    let weak = weak.clone();
+                    control.item(
+                        SegmentedItem::new(text)
+                            .selected(self.scheme == scheme)
+                            .on_click(move |window, cx| {
+                                let _ = weak.update(cx, |connect, cx| {
+                                    connect.choose_scheme(scheme, window, cx)
+                                });
+                            }),
+                    )
+                },
+            )));
+        }
+        body = body.child(field(t!("network.address").into_owned(), &self.address, cx));
+        if !ssh {
+            body = body.child(
                 v_flex()
                     .gap(px(6.0))
                     .child(label(t!("network.found").into_owned()))
                     .child(self.render_found(cx)),
-            )
-            .child(who);
-        if !self.guest {
+            );
+        }
+        body = body.child(who);
+        if ssh {
+            let user = field(t!("network.name").into_owned(), &self.user, cx);
+            body =
+                match self.by_key {
+                    true => body.child(
+                        v_flex()
+                            .gap(px(8.0))
+                            .child(h_flex().child(user))
+                            .child(label(t!("network.key_detail").into_owned())),
+                    ),
+                    false => body.child(h_flex().items_start().gap(px(12.0)).child(user).child(
+                        field(t!("network.password").into_owned(), &self.password, cx),
+                    )),
+                };
+        } else if !self.guest {
             body = body.child(
                 h_flex()
                     .items_start()
@@ -578,7 +857,7 @@ impl Render for Connect {
             );
         }
         let mut options = v_flex().gap(px(8.0));
-        if !self.guest && horreo_net::can_save() {
+        if with_password && horreo_net::can_save() {
             options = options.child(
                 labelled_checkbox("save-password", self.save, t!("network.save"), &palette)
                     .on_change(move |on, _, cx| {
@@ -635,14 +914,19 @@ impl Render for Connect {
                         .on_click(cx.listener(|connect, _, window, cx| connect.start(window, cx))),
                     ),
             )
+            .into_any_element()
     }
 }
 
 impl AppView {
-    /// Adds a server to the side bar, without its share nor its user.
-    fn keep_server(&mut self, address: &SmbAddress, cx: &mut Context<Self>) {
-        let server = SmbAddress {
-            user: None,
+    /// Adds a server to the side bar, without its share nor its folder. Over SSH the user stays:
+    /// it is part of what to connect to.
+    fn keep_server(&mut self, address: &ServerAddress, cx: &mut Context<Self>) {
+        let server = ServerAddress {
+            user: match address.scheme {
+                Scheme::Smb => None,
+                Scheme::Sftp => address.user.clone(),
+            },
             share: None,
             path: String::new(),
             ..address.clone()
@@ -655,7 +939,7 @@ impl AppView {
     }
 
     /// The address of a share listed in [`Place::Server`].
-    pub(super) fn listed_share(path: &Path) -> Option<SmbAddress> {
-        SmbAddress::parse(path.to_str()?).ok()
+    pub(super) fn listed_share(path: &Path) -> Option<ServerAddress> {
+        ServerAddress::parse(path.to_str()?).ok()
     }
 }

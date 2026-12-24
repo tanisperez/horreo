@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use horreo_core::SmbAddress;
 use horreo_core::crumbs::name_of;
+use horreo_core::{Scheme, ServerAddress};
 use rust_i18n::t;
 
 /// A place a tab can go to.
@@ -11,8 +11,9 @@ use rust_i18n::t;
 pub enum Place {
     /// A folder of a disk, or of a connected share.
     Folder(PathBuf),
-    /// The shares of a server.
-    Server(SmbAddress),
+    /// The shares of a server. A computer over SSH has none: it connects and gives way to its
+    /// folder.
+    Server(ServerAddress),
     Trash,
 }
 
@@ -40,15 +41,20 @@ impl Place {
     }
 }
 
-/// `photos` for the folder where GVfs mounts it, `smb-share:server=nas,share=photos`.
+/// The computer over SSH whose root GVfs shows in this folder, `sftp:host=nas,user=ana`.
+pub fn mounted_computer(path: &Path) -> Option<ServerAddress> {
+    ServerAddress::from_gvfs(path.file_name()?.to_str()?)
+        .filter(|address| address.scheme == Scheme::Sftp)
+}
+
+/// `photos` for the folder where GVfs mounts it, `smb-share:server=nas,share=photos`, and the name
+/// of the server for a computer over SSH.
 pub fn share_name(path: &Path) -> Option<String> {
-    let name = path.file_name()?.to_str()?;
-    let parameters = name.strip_prefix("smb-share:")?;
-    let share = parameters
-        .split(',')
-        .find_map(|part| part.strip_prefix("share="))?;
-    // GVfs escapes as an address does.
-    SmbAddress::parse(&format!("smb://x/{share}")).ok()?.share
+    let address = ServerAddress::from_gvfs(path.file_name()?.to_str()?)?;
+    match address.scheme {
+        Scheme::Smb => address.share,
+        Scheme::Sftp => Some(address.server()),
+    }
 }
 
 /// `Ubuntu` for `\\wsl.localhost\Ubuntu`, the folder where Windows shows the files of a Linux
@@ -90,6 +96,9 @@ mod tests {
             "2026",
             "a folder inside keeps its name"
         );
+        let computer = Path::new("/run/user/1000/gvfs/sftp:host=nas.local,user=ana");
+        assert_eq!(share_name(computer).as_deref(), Some("nas.local"));
+        assert!(mounted_computer(computer).is_some() && mounted_computer(path).is_none());
     }
 
     #[cfg(windows)]

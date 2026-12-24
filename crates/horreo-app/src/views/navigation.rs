@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::*;
 use gpui_kit::*;
-use horreo_core::{Entry, EntryKind, Sorting, sort_entries};
+use horreo_core::{Entry, EntryKind, Scheme, ServerAddress, Sorting, sort_entries};
 use horreo_fs::trash_bin::Trashed;
 use horreo_fs::watch::FolderWatcher;
 use horreo_fs::{list, places, trash_bin, watch};
@@ -20,7 +20,7 @@ use crate::state::recents;
 use crate::state::settings::ViewMode;
 use crate::state::tab::{Listing, Tab};
 
-use super::network::{connect_error, share_entries};
+use super::network::{asks_the_user, connect_error, share_entries};
 use super::root::{AppView, OpenTab};
 
 /// How long changes are gathered before listing again: a copy of a thousand files is one refresh
@@ -272,6 +272,18 @@ impl AppView {
                 let was_ready = tab.state.listing == Listing::Ready;
                 let mut ask = None;
                 match result {
+                    Ok(Listed {
+                        moved: Some(folder),
+                        ..
+                    }) => {
+                        tab.state.replace(Place::Folder(folder));
+                        view.refresh_connected(cx);
+                        // Another tab is listed when it is shown.
+                        if view.tab().state.id == id {
+                            view.shown(cx);
+                        }
+                        return;
+                    }
                     Ok(listed) => {
                         let shown = Instant::now();
                         tab.state.set_entries(listed.entries, Some(sorting));
@@ -292,16 +304,11 @@ impl AppView {
                         }
                         return;
                     }
-                    Err(Unlisted {
-                        message, denied, ..
-                    }) => {
+                    Err(Unlisted { message, asks, .. }) => {
                         log::warn!("a place could not be listed: {message}");
-                        tab.state.set_failed(message.clone());
-                        if denied {
-                            ask = match tab.state.place() {
-                                Place::Server(address) => Some((address.clone(), message)),
-                                Place::Folder(_) | Place::Trash => None,
-                            };
+                        tab.state.set_failed(message);
+                        if let (Some(error), Place::Server(address)) = (asks, tab.state.place()) {
+                            ask = Some((address.clone(), error));
                         }
                     }
                 }
@@ -311,11 +318,11 @@ impl AppView {
                 if selecting && !tab.state.is_selecting() {
                     view.scroll_to_cursor();
                 }
-                if let Some((address, message)) = ask {
+                if let Some((address, error)) = ask {
                     view.in_window(cx, |view, window, cx| {
                         // Not over the dialog that already asks.
                         if !window.has_active_dialog(cx) {
-                            view.open_connect(Some(address), Some(message), window, cx)
+                            view.open_connect(Some(address), Some(error), window, cx)
                         }
                     });
                 }
@@ -691,6 +698,8 @@ fn on_a_thread<T: Send + 'static>(
 struct Listed {
     entries: Vec<Arc<Entry>>,
     trashed: Vec<(PathBuf, Trashed)>,
+    /// The folder a computer over SSH opens, to list instead.
+    moved: Option<PathBuf>,
 }
 
 /// Why a place could not be read.
@@ -698,8 +707,8 @@ struct Unlisted {
     message: String,
     /// The closest folder above that exists, for a place that no longer does.
     closest: Option<PathBuf>,
-    /// A server that wants a user.
-    denied: bool,
+    /// What a server wants from the user.
+    asks: Option<ConnectError>,
 }
 
 /// Reads a place. Blocking.
@@ -708,7 +717,7 @@ fn read_place(place: &Place, credentials: Option<&Credentials>) -> Result<Listed
         Place::Folder(path) => list::read_folder(path)
             .map(|entries| Listed {
                 entries,
-                trashed: Vec::new(),
+                ..Listed::default()
             })
             .map_err(|error| Unlisted {
                 message: error.to_string(),
@@ -719,13 +728,13 @@ fn read_place(place: &Place, credentials: Option<&Credentials>) -> Result<Listed
                         .map(Path::to_path_buf),
                     _ => None,
                 },
-                denied: false,
+                asks: None,
             }),
         Place::Trash => {
             let items = trash_bin::list().map_err(|error| Unlisted {
                 message: error.to_string(),
                 closest: None,
-                denied: false,
+                asks: None,
             })?;
             Ok(Listed {
                 entries: items.iter().map(|item| Arc::new(item.entry())).collect(),
@@ -733,18 +742,32 @@ fn read_place(place: &Place, credentials: Option<&Credentials>) -> Result<Listed
                     .into_iter()
                     .map(|item| (item.stored(), item))
                     .collect(),
+                moved: None,
             })
+        }
+        Place::Server(address) if address.scheme == Scheme::Sftp => {
+            match horreo_net::connect(address, credentials) {
+                Ok(path) => Ok(Listed {
+                    moved: Some(path),
+                    ..Listed::default()
+                }),
+                Err(error) => Err(refused(error, address)),
+            }
         }
         Place::Server(address) => match horreo_net::shares(address, credentials) {
             Ok(shares) => Ok(Listed {
                 entries: share_entries(shares),
-                trashed: Vec::new(),
+                ..Listed::default()
             }),
-            Err(error) => Err(Unlisted {
-                message: connect_error(&error),
-                closest: None,
-                denied: error == ConnectError::Denied,
-            }),
+            Err(error) => Err(refused(error, address)),
         },
+    }
+}
+
+fn refused(error: ConnectError, address: &ServerAddress) -> Unlisted {
+    Unlisted {
+        message: connect_error(&error, address),
+        closest: None,
+        asks: Some(error).filter(asks_the_user),
     }
 }

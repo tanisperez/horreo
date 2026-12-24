@@ -15,7 +15,7 @@ maintainer: Estanislao Pérez Nartallo <tanisperez@gmail.com>
 description: |
   A file manager for the desktop.
   Hórreo browses, copies and finds files in tabs, with icon, list, column and gallery views.
-  It opens shared SMB folders through GVfs.
+  It opens shared SMB folders and computers over SSH through GVfs.
 vendor: horreo
 homepage: https://github.com/tanisperez/horreo
 license: Apache-2.0

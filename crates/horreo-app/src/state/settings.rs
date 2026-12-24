@@ -6,7 +6,7 @@ use std::fs;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
-use horreo_core::{SmbAddress, SortKey, SortOrder, Sorting};
+use horreo_core::{ServerAddress, SortKey, SortOrder, Sorting};
 use rust_i18n::t;
 use serde::Serialize;
 use telaio_ui::ColorTheme;
@@ -243,13 +243,11 @@ impl Default for Settings {
 
 impl Settings {
     /// The name of a server: the one the user gave it, or its address.
-    pub fn server_name(&self, address: &SmbAddress) -> String {
+    pub fn server_name(&self, address: &ServerAddress) -> String {
         self.server_names
             .iter()
             .find(|(server, _)| {
-                SmbAddress::parse(server).is_ok_and(|named| {
-                    named.host.eq_ignore_ascii_case(&address.host) && named.port == address.port
-                })
+                ServerAddress::parse(server).is_ok_and(|named| named.same_server(address))
             })
             .map_or_else(|| address.server(), |(_, name)| name.clone())
     }
@@ -258,7 +256,7 @@ impl Settings {
     /// the name out.
     pub fn name_server(&mut self, server: &str, name: &str) {
         let name = name.trim();
-        let address = SmbAddress::parse(server).map(|address| address.server());
+        let address = ServerAddress::parse(server).map(|address| address.server());
         match name.is_empty() || address.is_ok_and(|address| address == name) {
             true => self.server_names.remove(server),
             false => self
@@ -386,7 +384,8 @@ fn parse_settings(content: &str) -> Settings {
         texts("favorites").map(|list| list.into_iter().map(PathBuf::from).collect()),
     );
     // As Hórreo writes them, so one typed by hand can be renamed and removed too.
-    let written = |server: String| SmbAddress::parse(&server).map_or(server, |found| found.url());
+    let written =
+        |server: String| ServerAddress::parse(&server).map_or(server, |found| found.url());
     set(
         &mut settings.servers,
         texts("servers").map(|list| list.into_iter().map(written).collect()),
@@ -447,11 +446,11 @@ mod tests {
             servers: vec!["smb://192.168.1.20".into()],
             ..Settings::default()
         };
-        let share = SmbAddress::parse("smb://ana@192.168.1.20/photos").unwrap();
+        let share = ServerAddress::parse("smb://ana@192.168.1.20/photos").unwrap();
         assert_eq!(settings.server_name(&share), "192.168.1.20");
         settings.name_server("smb://192.168.1.20", " Home NAS ");
         assert_eq!(settings.server_name(&share), "Home NAS");
-        let other = SmbAddress::parse("smb://192.168.1.20:4450").unwrap();
+        let other = ServerAddress::parse("smb://192.168.1.20:4450").unwrap();
         assert_eq!(settings.server_name(&other), "192.168.1.20:4450");
         settings.name_server("smb://192.168.1.20", "");
         assert_eq!(settings.server_name(&share), "192.168.1.20");

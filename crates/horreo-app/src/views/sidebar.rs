@@ -9,7 +9,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use horreo_core::SmbAddress;
+use horreo_core::ServerAddress;
 use horreo_core::crumbs::name_of;
 use horreo_fs::places::{UserFolder, Volume};
 use rust_i18n::t;
@@ -172,12 +172,12 @@ impl AppView {
         }
         rows.push(section(t!("sidebar.network"), cx));
         for server in &self.settings.servers {
-            if let Ok(address) = SmbAddress::parse(server) {
-                let current = matches!(&place, Place::Server(open) if open.host == address.host);
+            if let Ok(address) = ServerAddress::parse(server) {
+                let current = matches!(&place, Place::Server(open) if open.same_server(&address));
                 let connected = self
                     .connected
                     .iter()
-                    .any(|share| share.host.eq_ignore_ascii_case(&address.host));
+                    .any(|share| share.same_server(&address));
                 if self
                     .server_rename
                     .as_ref()
@@ -186,7 +186,7 @@ impl AppView {
                     rows.push(self.render_server_field(cx));
                     continue;
                 }
-                let host = address.host.clone();
+                let ended = address.clone();
                 let trailing = connected.then(|| {
                     h_flex()
                         .flex_none()
@@ -195,7 +195,7 @@ impl AppView {
                         .child(eject_button(format!("disconnect-{server}"), cx).on_click(
                             cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
-                                this.disconnect_server(&host, window, cx);
+                                this.disconnect_server(&ended, window, cx);
                             }),
                         ))
                         .into_any_element()
@@ -308,7 +308,7 @@ pub struct ServerRename {
 
 impl AppView {
     fn start_server_rename(&mut self, server: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Ok(address) = SmbAddress::parse(&server) else {
+        let Ok(address) = ServerAddress::parse(&server) else {
             return;
         };
         let name = self.settings.server_name(&address);
@@ -414,12 +414,9 @@ fn side_menu(view: &WeakEntity<AppView>, place: &Place, menu: PopupMenu, cx: &Ap
             )
         }
         Place::Server(address) => {
-            let (disconnect, host) = (view.clone(), address.host.clone());
+            let (disconnect, ended) = (view.clone(), address.clone());
             let (remove, gone) = (view.clone(), address.url());
-            let connected = app
-                .connected
-                .iter()
-                .any(|share| share.host.eq_ignore_ascii_case(&host));
+            let connected = app.connected.iter().any(|share| share.same_server(address));
             let (rename, named) = (view.clone(), address.url());
             menu.separator()
                 .item(
@@ -437,7 +434,7 @@ fn side_menu(view: &WeakEntity<AppView>, place: &Place, menu: PopupMenu, cx: &Ap
                         .disabled(!connected)
                         .on_click(move |_, window, cx| {
                             let _ = disconnect
-                                .update(cx, |view, cx| view.disconnect_server(&host, window, cx));
+                                .update(cx, |view, cx| view.disconnect_server(&ended, window, cx));
                         }),
                 )
                 .item(

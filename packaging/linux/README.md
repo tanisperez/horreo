@@ -2,7 +2,7 @@
 
 | File | Purpose |
 | --- | --- |
-| `codes.tanis.horreo.desktop` | desktop entry, for folders and `smb://` addresses |
+| `codes.tanis.horreo.desktop` | desktop entry, for folders, and `smb://` and `sftp://` addresses |
 | `package.sh` | the tarball, the deb, the rpm and the Arch package |
 | `nfpm.yaml` | the deb and the rpm |
 | `appimage.sh` | the AppImage |

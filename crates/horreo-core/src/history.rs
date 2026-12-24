@@ -38,6 +38,11 @@ impl<T: PartialEq> History<T> {
         true
     }
 
+    /// Changes the current place without keeping it behind.
+    pub fn replace(&mut self, place: T) {
+        self.current = place;
+    }
+
     pub fn can_go_back(&self) -> bool {
         !self.back.is_empty()
     }

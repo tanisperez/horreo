@@ -81,10 +81,65 @@ _version: 2
   gl: "Quitar da barra lateral"
   it: "Rimuovi dalla barra laterale"
 "network.bad_address":
-  en: "Type an address such as smb://nas.local/photos"
-  es: "Escribe una dirección como smb://nas.local/fotos"
-  gl: "Escribe un enderezo como smb://nas.local/fotos"
-  it: "Scrivi un indirizzo come smb://nas.local/foto"
+  en: "Type an address such as %{example}"
+  es: "Escribe una dirección como %{example}"
+  gl: "Escribe un enderezo como %{example}"
+  it: "Scrivi un indirizzo come %{example}"
+"network.kind_smb":
+  en: "Shared folder (SMB)"
+  es: "Carpeta compartida (SMB)"
+  gl: "Cartafol compartido (SMB)"
+  it: "Cartella condivisa (SMB)"
+"network.kind_ssh":
+  en: "SSH (SFTP)"
+  es: "SSH (SFTP)"
+  gl: "SSH (SFTP)"
+  it: "SSH (SFTP)"
+"network.key":
+  en: "SSH key"
+  es: "Clave SSH"
+  gl: "Clave SSH"
+  it: "Chiave SSH"
+"network.key_detail":
+  en: "Uses the keys of the SSH agent, the ones in the .ssh folder and the settings in .ssh/config."
+  es: "Se usan las claves del agente SSH, las de la carpeta .ssh y la configuración de .ssh/config."
+  gl: "Úsanse as claves do axente SSH, as do cartafol .ssh e a configuración de .ssh/config."
+  it: "Si usano le chiavi dell'agente SSH, quelle della cartella .ssh e la configurazione di .ssh/config."
+"network.key_denied":
+  en: "%{server} did not accept any SSH key. If the key is only in the agent, the system may not pass it to GVfs: add it to .ssh/config with IdentityFile."
+  es: "%{server} no aceptó ninguna clave SSH. Si la clave está solo en el agente, puede que el sistema no se la pase a GVfs: añádela a .ssh/config con IdentityFile."
+  gl: "%{server} non aceptou ningunha clave SSH. Se a clave está só no axente, pode que o sistema non lla pase a GVfs: engádea a .ssh/config con IdentityFile."
+  it: "%{server} non ha accettato nessuna chiave SSH. Se la chiave è solo nell'agente, il sistema potrebbe non passarla a GVfs: aggiungila a .ssh/config con IdentityFile."
+"network.host_changed":
+  en: "The key of %{server} is not the one it had. It may have been installed again, or be another computer in its place. If the change is expected, remove its line from .ssh/known_hosts."
+  es: "La clave de %{server} no es la que tenía. Puede que se haya reinstalado, o que sea otro equipo en su lugar. Si esperabas el cambio, quita su línea de .ssh/known_hosts."
+  gl: "A clave de %{server} non é a que tiña. Pode que se reinstalase, ou que sexa outro equipo no seu lugar. Se agardabas o cambio, quita a súa liña de .ssh/known_hosts."
+  it: "La chiave di %{server} non è quella che aveva. Potrebbe essere stato reinstallato, o essere un altro computer al suo posto. Se il cambiamento è previsto, togli la sua riga da .ssh/known_hosts."
+"network.unknown":
+  en: "Unknown server"
+  es: "Servidor desconocido"
+  gl: "Servidor descoñecido"
+  it: "Server sconosciuto"
+"network.unknown_detail":
+  en: "This is the first connection to %{server}. Check that this is its fingerprint before going on."
+  es: "Es la primera vez que te conectas a %{server}. Comprueba que su huella es esta antes de continuar."
+  gl: "É a primeira vez que te conectas a %{server}. Comproba que a súa pegada é esta antes de continuar."
+  it: "È la prima connessione a %{server}. Controlla che la sua impronta sia questa prima di continuare."
+"network.fingerprint":
+  en: "Fingerprint of the key (%{kind})"
+  es: "Huella de la clave (%{kind})"
+  gl: "Pegada da clave (%{kind})"
+  it: "Impronta della chiave (%{kind})"
+"network.trust_detail":
+  en: "A trusted server is kept in .ssh/known_hosts and is not asked about again. If its key changes one day, the connection is refused."
+  es: "Si confías, se guarda en .ssh/known_hosts y no se vuelve a preguntar. Si un día cambia, la conexión se rechaza."
+  gl: "Se confías, gárdase en .ssh/known_hosts e non se volve preguntar. Se un día cambia, a conexión rexéitase."
+  it: "Se ti fidi, viene salvato in .ssh/known_hosts e non viene più chiesto. Se un giorno cambia, la connessione viene rifiutata."
+"network.trust":
+  en: "Trust and connect"
+  es: "Confiar y conectar"
+  gl: "Confiar e conectar"
+  it: "Fidati e connetti"
 "network.denied":
   en: "The server did not accept the user or the password."
   es: "El servidor no ha aceptado el usuario o la contraseña."

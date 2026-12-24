@@ -9,7 +9,7 @@ pub mod name;
 pub mod size;
 pub mod sort;
 
-pub use address::{AddressError, SmbAddress};
+pub use address::{AddressError, Scheme, ServerAddress};
 pub use entry::{Entry, EntryKind, FileKind};
 pub use history::History;
 pub use sort::{SortKey, SortOrder, Sorting, sort_entries};

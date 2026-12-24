@@ -22,7 +22,8 @@ read the live page before changing it or writing UI, never a local copy.
 - **Blue Moon** is the default theme. The icon is a white folder with an arrow on a blue tile. No
   drawings of a granary.
 - Shared folders on Linux go through **GVfs only**, not KIO. It is optional. Files of a share are
-  never copied to a temporary folder. On Windows they are native UNC paths.
+  never copied to a temporary folder. Computers over SSH (SFTP) go through GVfs too, only on Linux.
+  On Windows they are native UNC paths.
 - Hórreo takes over **Win+E, Meta+E (KDE) and the folders other applications open** only when
   asked: the Windows installer, `install.sh`,
   Settings or `--file-manager=on`. Uninstalling gives them back. Windows 11 no longer lets the

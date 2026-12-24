@@ -208,7 +208,7 @@ impl AppView {
             let target = Place::Folder(crumb.path.clone());
             let name = match self.volume_at(&crumb.path) {
                 Some(volume) if crumb.root => super::sidebar::volume_name(volume),
-                _ => target.name(),
+                _ => self.place_name(&target),
             };
             let (hover, pressed) = (palette.hover, palette.pressed);
             row = row.child(

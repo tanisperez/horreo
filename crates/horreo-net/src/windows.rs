@@ -5,37 +5,45 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use horreo_core::address::SmbAddress;
+use horreo_core::address::{Scheme, ServerAddress};
 
-use crate::{ConnectError, Credentials, Found, Support};
+use crate::{ConnectError, Credentials, Found, HostKey, Support};
 
 /// `CREATE_NO_WINDOW`: no console flashes behind the window.
 const NO_WINDOW: u32 = 0x0800_0000;
 /// `ERROR_ACCESS_DENIED`, `ERROR_LOGON_FAILURE` and the rest Windows gives when it wants a user.
 const DENIED: [i32; 5] = [5, 86, 1326, 1327, 1331];
 
-pub fn support() -> Support {
+/// The dialog offers no SSH here ([`crate::SSH`]): only an address from outside gets this far.
+pub fn support(_: Scheme) -> Support {
     Support::Ready
+}
+
+pub fn trust(_: &ServerAddress, _: &HostKey) -> Result<(), ConnectError> {
+    Err(ConnectError::Unsupported)
 }
 
 pub fn can_save() -> bool {
     true
 }
 
-pub fn connected() -> Vec<SmbAddress> {
+pub fn connected() -> Vec<ServerAddress> {
     Vec::new()
 }
 
-pub fn connected_path(address: &SmbAddress) -> Option<PathBuf> {
+pub fn connected_path(address: &ServerAddress) -> Option<PathBuf> {
     // Asking would wait for the network: opening the path tells.
     address.share.as_ref()?;
     Some(PathBuf::from(address.unc()))
 }
 
 pub fn connect(
-    address: &SmbAddress,
+    address: &ServerAddress,
     credentials: Option<&Credentials>,
 ) -> Result<PathBuf, ConnectError> {
+    if address.scheme != Scheme::Smb {
+        return Err(ConnectError::Unsupported);
+    }
     if address.port.is_some_and(|port| port != 445) {
         return Err(ConnectError::Failed(
             "Windows only connects to port 445".into(),
@@ -98,7 +106,7 @@ fn map(unc: &str, user: &str, password: &str, save: bool) -> Result<(), ConnectE
     }
 }
 
-pub fn disconnect(address: &SmbAddress) -> Result<(), ConnectError> {
+pub fn disconnect(address: &ServerAddress) -> Result<(), ConnectError> {
     const SCRIPT: &str = "Remove-SmbMapping -RemotePath $env:HORREO_UNC -Force -UpdateProfile";
     let unc = address.mount().unc();
     powershell(SCRIPT, &[("HORREO_UNC", &unc)], "")?
@@ -107,7 +115,7 @@ pub fn disconnect(address: &SmbAddress) -> Result<(), ConnectError> {
 }
 
 pub fn shares(
-    address: &SmbAddress,
+    address: &ServerAddress,
     _credentials: Option<&Credentials>,
 ) -> Result<Vec<Found>, ConnectError> {
     // `net view` has no option for the port nor the user: it uses the saved one.
@@ -122,7 +130,7 @@ pub fn shares(
     Ok(shares_in(&String::from_utf8_lossy(&output.stdout))
         .into_iter()
         .map(|name| Found {
-            address: SmbAddress {
+            address: ServerAddress {
                 share: Some(name.clone()),
                 path: String::new(),
                 ..address.clone()

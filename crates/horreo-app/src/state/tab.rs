@@ -138,6 +138,13 @@ impl Tab {
         moved
     }
 
+    /// Puts another place where this one is, which Back does not go to: a server that turned out to
+    /// be a folder.
+    pub fn replace(&mut self, place: Place) {
+        self.history.replace(place);
+        self.entered();
+    }
+
     /// Back or forward. The folder left is selected when it is inside the one shown.
     pub fn step(&mut self, forward: bool) -> bool {
         self.end_search();

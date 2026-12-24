@@ -1,4 +1,4 @@
-//! Shared folders through GVfs, with its command line tool `gio`: no library of GNOME to link.
+//! Shared folders and computers over SSH through GVfs, with its command line tool `gio`: no library of GNOME to link.
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -6,34 +6,42 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use horreo_core::address::SmbAddress;
+use horreo_core::address::{Scheme, ServerAddress};
 
-use crate::{ConnectError, Credentials, Found, Support};
+use crate::{ConnectError, Credentials, Found, HostKey, Support, ssh};
 
 /// How long a server may take to answer. GVfs has its own limits, longer than anyone waits.
-const TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(30);
 /// How the keyrings name the passwords of servers.
 const KEYRING_SCHEMA: &str = "org.gnome.keyring.NetworkPassword";
 /// Discovery listens to the network and has nothing to answer to.
 const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(8);
 
-pub fn support() -> Support {
+pub fn support(scheme: Scheme) -> Support {
     let data = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
     let data: Vec<PathBuf> = std::env::split_paths(&data)
         .chain(["/usr/local/share".into(), "/usr/share".into()])
         .collect();
-    support_in(&data, in_path("gio"))
+    let programs = match scheme {
+        Scheme::Smb => in_path("gio"),
+        Scheme::Sftp => in_path("gio") && in_path("ssh"),
+    };
+    support_in(&data, scheme, programs)
 }
 
-fn support_in(data: &[PathBuf], gio: bool) -> Support {
+fn support_in(data: &[PathBuf], scheme: Scheme, programs: bool) -> Support {
     let mounts = |name: &str| {
         data.iter()
             .any(|folder| folder.join("gvfs/mounts").join(name).exists())
     };
-    match (gio && mounts("trash.mount"), mounts("smb.mount")) {
-        (true, true) => Support::Ready,
-        (true, false) => Support::MissingSmb,
-        (false, _) => Support::MissingGvfs,
+    if !programs || !mounts("trash.mount") {
+        return Support::MissingGvfs;
+    }
+    match scheme {
+        Scheme::Smb if mounts("smb.mount") => Support::Ready,
+        Scheme::Smb => Support::MissingSmb,
+        Scheme::Sftp if mounts("sftp.mount") => Support::Ready,
+        Scheme::Sftp => Support::MissingGvfs,
     }
 }
 
@@ -47,7 +55,7 @@ pub fn can_save() -> bool {
     in_path("secret-tool")
 }
 
-pub fn connected() -> Vec<SmbAddress> {
+pub fn connected() -> Vec<ServerAddress> {
     let Some(folder) = std::env::var_os("XDG_RUNTIME_DIR") else {
         return Vec::new();
     };
@@ -55,28 +63,11 @@ pub fn connected() -> Vec<SmbAddress> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|item| mounted_address(&item.file_name().to_string_lossy()))
+        .filter_map(|item| ServerAddress::from_gvfs(&item.file_name().to_string_lossy()))
         .collect()
 }
 
-/// The address of a mount folder of GVfs.
-fn mounted_address(name: &str) -> Option<SmbAddress> {
-    let rest = name.strip_prefix("smb-share:")?;
-    let value = |key: &str| {
-        rest.split(',')
-            .find_map(|part| part.strip_prefix(key)?.strip_prefix('='))
-            .map(unescape)
-    };
-    Some(SmbAddress {
-        user: value("user"),
-        host: value("server")?,
-        port: value("port").and_then(|port| port.parse().ok()),
-        share: value("share"),
-        path: String::new(),
-    })
-}
-
-pub fn connected_path(address: &SmbAddress) -> Option<PathBuf> {
+pub fn connected_path(address: &ServerAddress) -> Option<PathBuf> {
     let folder = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("gvfs");
     let mount = std::fs::read_dir(folder)
         .ok()?
@@ -87,45 +78,95 @@ pub fn connected_path(address: &SmbAddress) -> Option<PathBuf> {
 
 /// Whether GVfs named a mount folder after `address`:
 /// `smb-share:server=nas.local,share=photos,user=ana`.
-fn is_mount_of(name: &str, address: &SmbAddress) -> bool {
-    let Some(rest) = name.strip_prefix("smb-share:") else {
+fn is_mount_of(name: &str, address: &ServerAddress) -> bool {
+    let Some(mount) = ServerAddress::from_gvfs(name) else {
         return false;
     };
-    let value = |key: &str| {
-        rest.split(',')
-            .find_map(|part| part.strip_prefix(key)?.strip_prefix('='))
-    };
-    // GVfs writes the names in lowercase, and escapes a comma or a space inside one.
-    let same = |found: Option<&str>, wanted: &str| {
-        found.is_some_and(|found| unescape(found).eq_ignore_ascii_case(wanted))
-    };
-    same(value("server"), &address.host)
-        && address
-            .share
-            .as_deref()
-            .is_some_and(|share| same(value("share"), share))
-        && value("port").and_then(|port| port.parse().ok()) == address.port
-        && address
-            .user
-            .as_deref()
-            .is_none_or(|user| same(value("user"), user))
-}
-
-fn unescape(text: &str) -> String {
-    // The same escapes as in an address.
-    SmbAddress::parse(&format!("smb://x/{text}"))
-        .ok()
-        .and_then(|address| address.share)
-        .unwrap_or_else(|| text.to_string())
+    match (&mount.share, &address.share) {
+        // GVfs writes the names in lowercase.
+        (Some(found), Some(wanted)) => {
+            mount.same_server(address)
+                && found.eq_ignore_ascii_case(wanted)
+                && address.user.as_deref().is_none_or(|user| {
+                    mount
+                        .user
+                        .as_deref()
+                        .is_some_and(|found| found.eq_ignore_ascii_case(user))
+                })
+        }
+        (None, None) => address.scheme == Scheme::Sftp && mount.same_server(address),
+        _ => false,
+    }
 }
 
 pub fn connect(
-    address: &SmbAddress,
+    address: &ServerAddress,
     credentials: Option<&Credentials>,
 ) -> Result<PathBuf, ConnectError> {
-    if support() != Support::Ready {
+    if support(address.scheme) != Support::Ready {
         return Err(ConnectError::Unsupported);
     }
+    match address.scheme {
+        Scheme::Smb => connect_mount(address, credentials),
+        Scheme::Sftp => connect_ssh(address, credentials),
+    }
+}
+
+/// Connects a computer over SSH. Its path is the folder of the address, or the home folder there.
+fn connect_ssh(
+    address: &ServerAddress,
+    credentials: Option<&Credentials>,
+) -> Result<PathBuf, ConnectError> {
+    let address = with_user(address, credentials);
+    if connected_path(&address).is_none() {
+        ssh::check(&address)?;
+    }
+    let path = connect_mount(&address, credentials).map_err(|error| {
+        let error = match error {
+            // The message is in the language of the system: `ssh` tells what happened.
+            ConnectError::Failed(_) => ssh::explain(&address).unwrap_or(error),
+            error => error,
+        };
+        match (error, credentials) {
+            // It asked for a password, or for the one of a key.
+            (ConnectError::Denied, None) => ConnectError::KeyDenied,
+            (ConnectError::KeyDenied, Some(_)) => ConnectError::Denied,
+            (error, _) => error,
+        }
+    })?;
+    match address.path.is_empty() {
+        true => Ok(home(&address).map_or(path.clone(), |home| path.join(home))),
+        false => Ok(path),
+    }
+}
+
+/// The home folder of the user in a connected computer, from its root.
+fn home(address: &ServerAddress) -> Option<String> {
+    let output = run(&mut gio(&["mount", "--list", "--detail"]), TIMEOUT).ok()?;
+    parse_home(&String::from_utf8_lossy(&output.stdout), address)
+}
+
+/// Reads the `default_location` of a mount, after the line `Mount(0): ana on nas -> sftp://ana@nas/`.
+fn parse_home(text: &str, address: &ServerAddress) -> Option<String> {
+    let mut mounts = text.lines().skip_while(|line| {
+        !line
+            .rsplit_once(" -> ")
+            .and_then(|(_, url)| ServerAddress::parse(url).ok())
+            .is_some_and(|mount| mount.same_server(address))
+    });
+    mounts.next()?;
+    mounts
+        .take_while(|line| !line.contains(" -> "))
+        .find_map(|line| line.trim().strip_prefix("default_location="))
+        .and_then(|url| ServerAddress::parse(url).ok())
+        .map(|home| home.path)
+}
+
+/// Mounts what the address says, unless it is already.
+fn connect_mount(
+    address: &ServerAddress,
+    credentials: Option<&Credentials>,
+) -> Result<PathBuf, ConnectError> {
     if let Some(path) = connected_path(address) {
         return Ok(path);
     }
@@ -155,8 +196,12 @@ pub fn connect(
     }
 }
 
+pub fn trust(address: &ServerAddress, key: &HostKey) -> Result<(), ConnectError> {
+    ssh::trust(address, key)
+}
+
 /// Keeps a password the user asked to save in the keyring of the desktop, as GVfs does itself.
-fn keep(address: &SmbAddress, credentials: Option<&Credentials>) {
+fn keep(address: &ServerAddress, credentials: Option<&Credentials>) {
     let Some(Credentials::User {
         name,
         domain,
@@ -170,7 +215,8 @@ fn keep(address: &SmbAddress, credentials: Option<&Credentials>) {
     command
         .args(["store", "--label"])
         .arg(format!("{name}@{}", address.host))
-        .args(["xdg:schema", KEYRING_SCHEMA, "protocol", "smb"])
+        .args(["xdg:schema", KEYRING_SCHEMA])
+        .args(["protocol", address.scheme.name()])
         .args(["server", &address.host, "user", name]);
     if !domain.is_empty() {
         command.args(["domain", domain]);
@@ -195,9 +241,10 @@ fn keep(address: &SmbAddress, credentials: Option<&Credentials>) {
 }
 
 /// The password kept for a server, if any.
-fn saved(address: &SmbAddress) -> Option<Credentials> {
+fn saved(address: &ServerAddress) -> Option<Credentials> {
     let mut command = Command::new("secret-tool");
-    command.args(["search", "protocol", "smb", "server", &address.host]);
+    command.args(["search", "protocol", address.scheme.name()]);
+    command.args(["server", &address.host]);
     if let Some(user) = &address.user {
         command.args(["user", user]);
     }
@@ -224,7 +271,7 @@ fn parse_saved(text: &str) -> Option<Credentials> {
 }
 
 /// The user goes in the address, so GVfs keeps one mount per user and only asks for the password.
-fn with_user(address: &SmbAddress, credentials: Option<&Credentials>) -> SmbAddress {
+fn with_user(address: &ServerAddress, credentials: Option<&Credentials>) -> ServerAddress {
     let mut address = address.clone();
     match credentials {
         Some(Credentials::User { name, domain, .. }) => {
@@ -239,7 +286,7 @@ fn with_user(address: &SmbAddress, credentials: Option<&Credentials>) -> SmbAddr
     address
 }
 
-fn mount(address: &SmbAddress, credentials: Option<&Credentials>) -> Result<(), ConnectError> {
+fn mount(address: &ServerAddress, credentials: Option<&Credentials>) -> Result<(), ConnectError> {
     let mut command = gio(&["mount"]);
     if credentials == Some(&Credentials::Guest) {
         command.arg("--anonymous");
@@ -294,6 +341,12 @@ fn converse(
             continue;
         };
         pending.clear();
+        // `ssh` did not know the server after all. Only the user can trust it.
+        if question == Question::Choice {
+            return Err(ConnectError::Failed(
+                "the identity of the server could not be checked".into(),
+            ));
+        }
         let Some(Credentials::User {
             name,
             domain,
@@ -307,6 +360,7 @@ fn converse(
             Question::User => name,
             // Empty takes the default `gio` shows.
             Question::Domain => domain,
+            Question::Choice => continue,
             Question::Password if password_sent => return Err(ConnectError::Denied),
             Question::Password => {
                 password_sent = true;
@@ -330,6 +384,8 @@ enum Question {
     User,
     Domain,
     Password,
+    /// Whether to go on with a server nobody knows.
+    Choice,
 }
 
 /// The question at the end of what `gio` wrote, which runs with `LC_ALL=C`. The line before it is
@@ -343,12 +399,13 @@ fn question(text: &str) -> Option<Question> {
         ("User", Question::User),
         ("Domain", Question::Domain),
         ("Password", Question::Password),
+        ("Choice", Question::Choice),
     ]
     .into_iter()
     .find_map(|(start, question)| line.starts_with(start).then_some(question))
 }
 
-pub fn disconnect(address: &SmbAddress) -> Result<(), ConnectError> {
+pub fn disconnect(address: &ServerAddress) -> Result<(), ConnectError> {
     let output = run(
         gio(&["mount", "--unmount"]).arg(address.mount().url()),
         TIMEOUT,
@@ -360,13 +417,13 @@ pub fn disconnect(address: &SmbAddress) -> Result<(), ConnectError> {
 }
 
 pub fn shares(
-    address: &SmbAddress,
+    address: &ServerAddress,
     credentials: Option<&Credentials>,
 ) -> Result<Vec<Found>, ConnectError> {
-    if support() != Support::Ready {
+    if address.scheme != Scheme::Smb || support(Scheme::Smb) != Support::Ready {
         return Err(ConnectError::Unsupported);
     }
-    let server = SmbAddress {
+    let server = ServerAddress {
         share: None,
         path: String::new(),
         ..with_user(address, credentials)
@@ -402,7 +459,7 @@ pub fn shares(
 }
 
 pub fn servers() -> Vec<Found> {
-    if support() != Support::Ready {
+    if support(Scheme::Smb) != Support::Ready {
         return Vec::new();
     }
     let mut command = gio(&["list", "-a", ATTRIBUTES, "network:///"]);
@@ -428,7 +485,9 @@ fn parse_list(text: &str) -> Vec<Found> {
             let target = attributes
                 .split(' ')
                 .find_map(|part| part.strip_prefix(TARGET))?;
-            let address = SmbAddress::parse(target).ok()?;
+            let address = ServerAddress::parse(target)
+                .ok()
+                .filter(|address| address.scheme == Scheme::Smb)?;
             // The name may have spaces: it goes up to the next attribute.
             let name = attributes
                 .split_once(NAME)
@@ -451,7 +510,7 @@ fn gio(arguments: &[&str]) -> Command {
 }
 
 /// Runs a command to its end, and kills it after `timeout`.
-fn run(command: &mut Command, timeout: Duration) -> Result<Output, ConnectError> {
+pub(crate) fn run(command: &mut Command, timeout: Duration) -> Result<Output, ConnectError> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -495,7 +554,7 @@ fn read_in_background(pipe: Option<impl Read + Send + 'static>) -> mpsc::Receive
     receive
 }
 
-fn failed(error: std::io::Error) -> ConnectError {
+pub(crate) fn failed(error: std::io::Error) -> ConnectError {
     ConnectError::Failed(error.to_string())
 }
 
@@ -526,8 +585,8 @@ mod tests {
 
     use super::*;
 
-    fn address(text: &str) -> SmbAddress {
-        SmbAddress::parse(text).unwrap()
+    fn address(text: &str) -> ServerAddress {
+        ServerAddress::parse(text).unwrap()
     }
 
     #[test]
@@ -543,14 +602,6 @@ mod tests {
         };
         assert!(parse_saved(text) == Some(expected));
         assert!(parse_saved("").is_none());
-    }
-
-    #[test]
-    fn a_mount_folder_gives_its_address() {
-        let found = mounted_address("smb-share:server=nas.local,share=my%20photos").unwrap();
-        assert_eq!(found.host, "nas.local");
-        assert_eq!(found.share.as_deref(), Some("my photos"));
-        assert!(mounted_address("sftp:host=nas").is_none());
     }
 
     #[test]
@@ -577,17 +628,40 @@ mod tests {
     }
 
     #[test]
+    fn a_computer_over_ssh_is_recognized_by_its_folder() {
+        let name = "sftp:host=nas.local,user=ana";
+        assert!(is_mount_of(name, &address("sftp://ana@nas.local/srv")));
+        assert!(!is_mount_of(name, &address("sftp://nas.local")));
+        assert!(!is_mount_of(name, &address("smb://ana@nas.local")));
+    }
+
+    #[test]
+    fn the_home_folder_of_a_computer() {
+        let text = "Mount(0): photos on nas -> smb://nas/photos/\n  Type: GDaemonMount\n\
+                    Mount(1): ana on nas -> sftp://ana@nas/\n  Type: GDaemonMount\n  \
+                    default_location=sftp://ana@nas/home/ana%20m\n\
+                    Mount(2): eva on nas -> sftp://eva@nas/\n";
+        let home = |url: &str| parse_home(text, &address(url));
+        assert_eq!(home("sftp://ana@nas").as_deref(), Some("home/ana m"));
+        assert_eq!(home("sftp://eva@nas"), None);
+        assert_eq!(home("smb://nas/photos"), None);
+    }
+
+    #[test]
     fn what_is_missing_is_told_apart() {
         let dir = std::env::temp_dir().join(format!("horreo-gvfs-{}", std::process::id()));
         let mounts = dir.join("gvfs/mounts");
         std::fs::create_dir_all(&mounts).unwrap();
         let data = [dir.clone()];
-        assert_eq!(support_in(&data, true), Support::MissingGvfs);
+        assert_eq!(support_in(&data, Scheme::Smb, true), Support::MissingGvfs);
         std::fs::write(mounts.join("trash.mount"), "").unwrap();
-        assert_eq!(support_in(&data, true), Support::MissingSmb);
+        assert_eq!(support_in(&data, Scheme::Smb, true), Support::MissingSmb);
         std::fs::write(mounts.join("smb.mount"), "").unwrap();
-        assert_eq!(support_in(&data, true), Support::Ready);
-        assert_eq!(support_in(&data, false), Support::MissingGvfs);
+        assert_eq!(support_in(&data, Scheme::Smb, true), Support::Ready);
+        assert_eq!(support_in(&data, Scheme::Smb, false), Support::MissingGvfs);
+        assert_eq!(support_in(&data, Scheme::Sftp, true), Support::MissingGvfs);
+        std::fs::write(mounts.join("sftp.mount"), "").unwrap();
+        assert_eq!(support_in(&data, Scheme::Sftp, true), Support::Ready);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -599,6 +673,7 @@ mod tests {
         );
         assert_eq!(question("Domain [WORKGROUP]: "), Some(Question::Domain));
         assert_eq!(question("x\nPassword: "), Some(Question::Password));
+        assert_eq!(question("[2] Cancel\nChoice: "), Some(Question::Choice));
         assert_eq!(question("Password required for nas"), None);
     }
 

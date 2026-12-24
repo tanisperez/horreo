@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use horreo_core::SmbAddress;
+use horreo_core::{Scheme, ServerAddress};
 
 use super::place::Place;
 
@@ -15,7 +15,7 @@ pub enum Target {
     /// A file or folder to select inside its folder.
     Show(PathBuf),
     /// A shared folder, which must be connected first.
-    Share(SmbAddress),
+    Share(ServerAddress),
 }
 
 #[cfg(windows)]
@@ -42,8 +42,9 @@ fn target(argument: &OsString, current: &Path) -> Target {
     if text.starts_with("trash:") {
         return Target::Place(Place::Trash);
     }
-    if text.to_lowercase().starts_with("smb://")
-        && let Ok(address) = SmbAddress::parse(&text)
+    if text.contains("://")
+        && let Ok(address) = ServerAddress::parse(&text)
+        && (address.scheme == Scheme::Smb || horreo_net::SSH)
     {
         return match address.share {
             Some(_) => Target::Share(address),
@@ -90,7 +91,7 @@ fn from_file_url(url: &str) -> PathBuf {
     let decoded: Vec<String> = path
         .split('/')
         .map(|part| {
-            SmbAddress::parse(&format!("smb://x/{part}"))
+            ServerAddress::parse(&format!("smb://x/{part}"))
                 .ok()
                 .and_then(|address| address.share)
                 .unwrap_or_default()
@@ -154,6 +155,10 @@ mod tests {
     fn a_share_connects_and_a_server_lists() {
         assert!(matches!(one("smb://nas/photos"), Target::Share(_)));
         assert!(matches!(one("SMB://nas"), Target::Place(Place::Server(_))));
+        assert!(matches!(
+            one("sftp://ana@nas/srv"),
+            Target::Place(Place::Server(_))
+        ));
     }
 }
 

@@ -1,4 +1,4 @@
-//! Shared folders (SMB). A connected one is a normal path, so listing, copying and opening files
+//! Shared folders (SMB) and, on Linux, computers over SSH (SFTP). A connected one is a normal path, so listing, copying and opening files
 //! need nothing special:
 //!
 //! - Linux: GVfs mounts it and its FUSE daemon gives the path. GVfs is an optional dependency, so
@@ -11,12 +11,14 @@
 use std::fmt;
 use std::path::PathBuf;
 
-pub use horreo_core::address::{AddressError, SmbAddress};
+pub use horreo_core::address::{AddressError, Scheme, ServerAddress};
 
 pub mod wsl;
 
 #[cfg(unix)]
 mod gvfs;
+#[cfg(unix)]
+mod ssh;
 #[cfg(unix)]
 use gvfs as system;
 
@@ -25,7 +27,10 @@ mod windows;
 #[cfg(windows)]
 use windows as system;
 
-/// Whether this computer can open shared folders.
+/// Whether Hórreo opens computers over SSH on this system. Windows has no path for them.
+pub const SSH: bool = cfg!(unix);
+
+/// Whether this computer can open a kind of server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Support {
     Ready,
@@ -67,35 +72,61 @@ pub enum ConnectError {
     /// The server wants a user, or did not accept this one.
     #[error("the server did not accept the user or the password")]
     Denied,
+    /// The server accepted none of the SSH keys, or GVfs could not use the one it wants.
+    #[error("the server did not accept any key")]
+    KeyDenied,
+    /// The first time with a server over SSH: the user decides, then [`trust`] and try again.
+    #[error("the server is not known")]
+    UnknownHost(HostKey),
+    /// A server over SSH shows another key than the last time.
+    #[error("the key of the server is not the one it had")]
+    HostChanged,
     /// The explanation of the system, in its language.
     #[error("{0}")]
     Failed(String),
+}
+
+/// What identifies a server over SSH.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostKey {
+    /// `ED25519`.
+    pub kind: String,
+    /// `SHA256:...`, what people compare.
+    pub fingerprint: String,
+    /// As the file of the known servers has it.
+    #[cfg_attr(windows, allow(dead_code))]
+    line: String,
 }
 
 /// A server or a share found in the network.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
     pub name: String,
-    pub address: SmbAddress,
+    pub address: ServerAddress,
 }
 
-/// Whether shared folders can be opened now. Cheap: it only looks for files.
-pub fn support() -> Support {
-    system::support()
+/// Whether a kind of server can be opened now. Cheap: it only looks for files.
+pub fn support(scheme: Scheme) -> Support {
+    system::support(scheme)
 }
 
 /// The path of a share that is already connected.
-pub fn connected_path(address: &SmbAddress) -> Option<PathBuf> {
+pub fn connected_path(address: &ServerAddress) -> Option<PathBuf> {
     system::connected_path(address)
 }
 
 /// Connects a share and returns its path. Without `credentials` it uses the ones the system
 /// already has.
 pub fn connect(
-    address: &SmbAddress,
+    address: &ServerAddress,
     credentials: Option<&Credentials>,
 ) -> Result<PathBuf, ConnectError> {
     system::connect(address, credentials)
+}
+
+/// Remembers the key of a server over SSH, which connects from then on.
+pub fn trust(address: &ServerAddress, key: &HostKey) -> Result<(), ConnectError> {
+    system::trust(address, key)
 }
 
 /// Whether the system can keep passwords.
@@ -104,18 +135,18 @@ pub fn can_save() -> bool {
 }
 
 /// The shares that are connected now. Empty on Windows, which connects by itself when needed.
-pub fn connected() -> Vec<SmbAddress> {
+pub fn connected() -> Vec<ServerAddress> {
     system::connected()
 }
 
 /// Disconnects a share.
-pub fn disconnect(address: &SmbAddress) -> Result<(), ConnectError> {
+pub fn disconnect(address: &ServerAddress) -> Result<(), ConnectError> {
     system::disconnect(address)
 }
 
 /// The shares of a server. Some servers only tell them to a known user.
 pub fn shares(
-    address: &SmbAddress,
+    address: &ServerAddress,
     credentials: Option<&Credentials>,
 ) -> Result<Vec<Found>, ConnectError> {
     system::shares(address, credentials)
