@@ -135,8 +135,15 @@ fn files_menu(
                     });
                 }),
         );
-    } else if let Some(file) = single {
-        menu = open_with(view, menu, file.path.clone(), window, cx);
+    }
+    // The dialog of Windows takes one file.
+    let asked = match cfg!(target_os = "linux") {
+        true => folder.is_some() || entries.iter().all(|entry| !entry.is_folder()),
+        false => single.is_some() && folder.is_none(),
+    };
+    if asked {
+        let paths = entries.iter().map(|entry| entry.path.clone()).collect();
+        menu = open_with(view, menu, paths, window, cx);
     }
     menu = menu
         .item(item(IconName::Eye, t!("action.quick_look"), QuickLook))
@@ -185,13 +192,13 @@ fn files_menu(
         ))
 }
 
-/// The applications for a file. Asking the system for them takes a moment, so the submenu fills
-/// in when they come.
+/// The applications for a folder or for all the selected files. Asking the system for them takes
+/// a moment, so the submenu fills in when they come.
 #[cfg(target_os = "linux")]
 fn open_with(
     view: &Entity<AppView>,
     menu: PopupMenu,
-    path: PathBuf,
+    paths: Vec<PathBuf>,
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
@@ -204,10 +211,10 @@ fn open_with(
         cx,
         move |menu, window, cx| {
             let languages = vec![rust_i18n::locale().to_string()];
-            let (file, view) = (path.clone(), view.clone());
+            let (files, view) = (paths.clone(), view.clone());
             let find = {
-                let path = path.clone();
-                cx.background_spawn(async move { open::for_file(&path, &languages) })
+                let paths = paths.clone();
+                cx.background_spawn(async move { open::for_files(&paths, &languages) })
             };
             cx.spawn_in(window, async move |menu, cx| {
                 let applications = find.await;
@@ -218,35 +225,28 @@ fn open_with(
                                 PopupMenuItem::new(t!("open.no_applications")).disabled(true),
                             );
                         }
-                        applications.into_iter().enumerate().fold(
-                            menu,
-                            |menu, (index, application)| {
-                                // The first one is the default.
-                                let label = match index {
-                                    0 => t!("open.default", name = application.name).into_owned(),
-                                    _ => application.name.clone(),
-                                };
-                                let (file, view) = (file.clone(), view.clone());
-                                menu.item(PopupMenuItem::new(label).on_click(
-                                    move |_, window, cx| {
-                                        let (application, file) =
-                                            (application.clone(), file.clone());
-                                        let name = application.name.clone();
-                                        view.update(cx, |view, cx| {
-                                            view.run_outside(
-                                                move || open::with(&application, &file),
-                                                move |error| {
-                                                    t!("open.failed", name = name, error = error)
-                                                        .into_owned()
-                                                },
-                                                window,
-                                                cx,
-                                            );
-                                        });
-                                    },
-                                ))
-                            },
-                        )
+                        applications.into_iter().fold(menu, |menu, application| {
+                            let label = match application.default {
+                                true => t!("open.default", name = application.name).into_owned(),
+                                false => application.name.clone(),
+                            };
+                            let (files, view) = (files.clone(), view.clone());
+                            menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                                let (application, files) = (application.clone(), files.clone());
+                                let name = application.name.clone();
+                                view.update(cx, |view, cx| {
+                                    view.run_outside(
+                                        move || open::with(&application, &files),
+                                        move |error| {
+                                            t!("open.failed", name = name, error = error)
+                                                .into_owned()
+                                        },
+                                        window,
+                                        cx,
+                                    );
+                                });
+                            }))
+                        })
                     });
                 });
             })
@@ -261,10 +261,13 @@ fn open_with(
 fn open_with(
     view: &Entity<AppView>,
     menu: PopupMenu,
-    path: PathBuf,
+    paths: Vec<PathBuf>,
     _: &mut Window,
     _: &mut Context<PopupMenu>,
 ) -> PopupMenu {
+    let Some(path) = paths.into_iter().next() else {
+        return menu;
+    };
     let view = view.clone();
     menu.item(
         PopupMenuItem::new(t!("action.open_with"))

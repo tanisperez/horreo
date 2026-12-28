@@ -103,7 +103,7 @@ mod system {
             let read = cx.background_spawn(async move {
                 match all {
                     true => open::all(&languages),
-                    false => open::for_file(&path, &languages),
+                    false => open::for_files(&[path], &languages),
                 }
             });
             cx.spawn_in(window, async move |this, cx| {

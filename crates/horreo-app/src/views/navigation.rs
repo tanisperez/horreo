@@ -15,6 +15,7 @@ use horreo_fs::{list, places, trash_bin, watch};
 use horreo_net::{ConnectError, Credentials, wsl};
 use rust_i18n::t;
 
+use crate::state::format;
 use crate::state::launch::Target;
 use crate::state::place::Place;
 use crate::state::recents;
@@ -603,6 +604,17 @@ impl AppView {
         );
     }
 
+    /// Opens several files, together the ones that share an application.
+    fn open_files(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        let name = format::items(paths.len());
+        self.run_outside(
+            move || horreo_desktop::open::several(&paths),
+            move |error| t!("open.failed", name = name, error = error).into_owned(),
+            window,
+            cx,
+        );
+    }
+
     /// Opens the selected items: every file, or the only folder. More folders go to new tabs.
     pub(super) fn open_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let entries = self.tab().state.selected_entries();
@@ -613,11 +625,17 @@ impl AppView {
         if *self.tab().state.place() == Place::Trash {
             return;
         }
+        let mut files = Vec::new();
         for entry in entries {
             match entry.kind {
                 EntryKind::Folder => self.open_tab(Place::Folder(entry.path.clone()), cx),
-                EntryKind::File => self.open_file(entry.path.clone(), window, cx),
+                EntryKind::File => files.push(entry.path.clone()),
             }
+        }
+        match files.len() {
+            0 => {}
+            1 => self.open_file(files.remove(0), window, cx),
+            _ => self.open_files(files, window, cx),
         }
     }
 
