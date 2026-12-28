@@ -68,12 +68,13 @@ fn run(command: &[String], folder: &Path) -> io::Result<()> {
 mod system {
     use super::Terminal;
 
-    /// The terminals of the desktops and the usual ones, which start in the current folder.
-    const KNOWN: [&str; 10] = [
+    /// The terminals of the desktops, tterm and the usual ones, which start in the current folder.
+    const KNOWN: [&str; 11] = [
         "konsole",
         "ptyxis",
         "gnome-terminal",
         "xfce4-terminal",
+        TTERM,
         "ghostty",
         "kitty",
         "alacritty",
@@ -81,6 +82,7 @@ mod system {
         "wezterm",
         "xterm",
     ];
+    const TTERM: &str = "tterm";
     /// The launcher that follows the choice of the desktop.
     #[cfg(target_os = "linux")]
     const LAUNCHER: &str = "xdg-terminal-exec";
@@ -108,8 +110,11 @@ mod system {
         use std::path::Path;
         use std::process::{Command, Stdio};
 
-        use super::{KNOWN, LAUNCHER, Terminal};
+        use super::{KNOWN, LAUNCHER, TTERM, Terminal};
         use crate::entry;
+
+        /// Its script installs it in `~/.local/bin`, which the session may not have in the `PATH`.
+        const TTERM_ENTRY: &str = "codes.tanis.tterm.desktop";
 
         pub fn installed(languages: &[String]) -> Vec<Terminal> {
             entry::installed(languages)
@@ -135,18 +140,30 @@ mod system {
         /// other installed one.
         pub fn candidates() -> Vec<Vec<String>> {
             let one = |program: String| vec![program];
-            let mut known = KNOWN.to_vec();
-            // Each desktop its own first.
-            if is_desktop("GNOME") {
-                known.rotate_left(1);
-            }
+            let tterm = entry::find(TTERM_ENTRY, &[]).map(|entry| entry.command);
             variable()
                 .map(one)
                 .into_iter()
                 .chain(kde())
                 .chain([one(LAUNCHER.to_string())])
-                .chain(known.into_iter().map(|name| one(name.to_string())))
+                .chain(known(is_desktop("GNOME"), tterm))
                 .chain(installed(&[]).into_iter().map(|terminal| terminal.command))
+                .collect()
+        }
+
+        /// The known terminals, the ones of the desktop first. `tterm` is the command of its
+        /// desktop entry.
+        fn known(gnome: bool, tterm: Option<Vec<String>>) -> Vec<Vec<String>> {
+            let mut names = KNOWN.to_vec();
+            if gnome {
+                names.rotate_left(1);
+            }
+            names
+                .into_iter()
+                .map(|name| match &tterm {
+                    Some(command) if name == TTERM => command.clone(),
+                    _ => vec![name.to_string()],
+                })
                 .collect()
         }
 
@@ -219,6 +236,19 @@ mod system {
             use pretty_assertions::assert_eq;
 
             use super::*;
+
+            #[test]
+            fn tterm_goes_after_the_ones_of_the_desktops_and_before_the_others() {
+                let path = vec!["/home/ana/.local/bin/tterm".to_string()];
+                for gnome in [false, true] {
+                    let known = known(gnome, Some(path.clone()));
+                    let at = |command: &[String]| known.iter().position(|one| one == command);
+                    let tterm = at(&path);
+                    assert!(tterm > at(&["gnome-terminal".to_string()]));
+                    assert!(tterm < at(&["kitty".to_string()]));
+                }
+                assert!(known(false, None).contains(&vec!["tterm".to_string()]));
+            }
 
             #[test]
             fn a_window_is_not_handed_to_another_process() {
