@@ -31,6 +31,8 @@ selection keeps paths, not positions, so it survives sorting and a folder that c
    background thread.
 2. The result goes to `Tab::set_entries`, which filters and sorts it once. `render` never sorts nor
    reads the disk.
+   A place that takes more than 0.3 s shows that it is opening, and from 3 s also how many items are
+   read (`Opening` in `state/tab.rs`). That is a timer, and it ends with the reading.
 3. The view draws only the rows on screen (`uniform_list`), and only those ask for thumbnails.
 4. `horreo_fs::watch` tells when something changes in the folders on screen. There is no timer: an
    idle window does no work. A thread of its own asks the system to watch, because opening a folder

@@ -8,6 +8,7 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::*;
 use gpui_kit::*;
 use horreo_core::{Entry, EntryKind, Scheme, ServerAddress, Sorting, sort_entries};
+use horreo_fs::list::Progress;
 use horreo_fs::trash_bin::Trashed;
 use horreo_fs::watch::FolderWatcher;
 use horreo_fs::{list, places, trash_bin, watch};
@@ -18,7 +19,7 @@ use crate::state::launch::Target;
 use crate::state::place::Place;
 use crate::state::recents;
 use crate::state::settings::ViewMode;
-use crate::state::tab::{Listing, Tab};
+use crate::state::tab::{Listing, Opening, Tab};
 
 use super::network::{asks_the_user, connect_error, share_entries};
 use super::root::{AppView, OpenTab};
@@ -26,6 +27,8 @@ use super::root::{AppView, OpenTab};
 /// How long changes are gathered before listing again: a copy of a thousand files is one refresh
 /// every so often, not a thousand.
 const GATHER: Duration = Duration::from_millis(150);
+/// How often a place that is opening tells how far it is.
+const OPENING_TICK: Duration = Duration::from_millis(250);
 
 impl AppView {
     /// The watcher of the folders on screen. Its task sleeps until something changes.
@@ -235,9 +238,13 @@ impl AppView {
         };
         let start = Instant::now();
         let sorting = tab.sorting();
+        let progress = Arc::new(Progress::default());
+        if matches!(tab.listing, Listing::Loading(_)) {
+            Self::tell_opening(id, generation, Arc::clone(&progress), cx);
+        }
         // Sorting is part of the work: a large folder must not stop the window.
         let read = on_a_thread(move || {
-            read_place(&place, credentials.as_ref()).map(|mut listed| {
+            read_place(&place, credentials.as_ref(), &progress).map(|mut listed| {
                 sort_entries(&mut listed.entries, sorting);
                 listed
             })
@@ -334,6 +341,34 @@ impl AppView {
                 }
                 cx.notify();
             });
+        })
+        .detach();
+    }
+
+    /// Shows that a place is opening while it does. A fast one ends before the first time.
+    fn tell_opening(id: u64, generation: u64, progress: Arc<Progress>, cx: &mut Context<Self>) {
+        let start = Instant::now();
+        cx.spawn(async move |this, cx| {
+            let mut wait = Opening::SHOWN_AFTER;
+            loop {
+                cx.background_executor().timer(wait).await;
+                wait = OPENING_TICK;
+                let opens = this.update(cx, |view, cx| {
+                    let shown = view.tab().state.id == id;
+                    let tab = view.tabs.iter_mut().map(|tab| &mut tab.state);
+                    let mut tabs = tab.filter(|tab| tab.id == id && tab.generation == generation);
+                    let opens = tabs
+                        .next()
+                        .is_some_and(|tab| tab.keep_opening(start.elapsed(), progress.get()));
+                    if opens && shown {
+                        cx.notify();
+                    }
+                    opens
+                });
+                if !opens.unwrap_or(false) {
+                    break;
+                }
+            }
         })
         .detach();
     }
@@ -712,9 +747,13 @@ struct Unlisted {
 }
 
 /// Reads a place. Blocking.
-fn read_place(place: &Place, credentials: Option<&Credentials>) -> Result<Listed, Unlisted> {
+fn read_place(
+    place: &Place,
+    credentials: Option<&Credentials>,
+    progress: &Progress,
+) -> Result<Listed, Unlisted> {
     match place {
-        Place::Folder(path) => list::read_folder(path)
+        Place::Folder(path) => list::read_folder_telling(path, progress)
             .map(|entries| Listed {
                 entries,
                 ..Listed::default()

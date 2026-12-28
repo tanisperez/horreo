@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use horreo_core::{Entry, History, Sorting, sort_entries};
 
@@ -16,10 +17,37 @@ use super::settings::ViewMode;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Listing {
     /// The first listing runs. A refresh keeps showing what there was.
-    Loading,
+    Loading(Opening),
     Ready,
     /// The folder could not be read, with the explanation of the system.
     Failed(String),
+}
+
+/// What a place that is opening shows, which depends on how long it takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opening {
+    /// Nothing: most folders open before anyone would see it.
+    Quiet,
+    /// That it is opening.
+    Shown,
+    /// Also how many items are read of how many, once it is known, and a way out.
+    Slow(Option<(usize, usize)>),
+}
+
+impl Opening {
+    /// Until this moment a place that opens shows nothing.
+    pub const SHOWN_AFTER: Duration = Duration::from_millis(300);
+    const SLOW_AFTER: Duration = Duration::from_secs(3);
+
+    fn after(elapsed: Duration, progress: Option<(usize, usize)>) -> Self {
+        if elapsed < Self::SHOWN_AFTER {
+            Opening::Quiet
+        } else if elapsed < Self::SLOW_AFTER {
+            Opening::Shown
+        } else {
+            Opening::Slow(progress)
+        }
+    }
 }
 
 /// One row of the list view, or one item of the others.
@@ -74,7 +102,7 @@ impl Tab {
             view,
             sorting,
             show_hidden,
-            listing: Listing::Loading,
+            listing: Listing::Loading(Opening::Quiet),
             generation: 0,
             reading: Reading::default(),
             entries: Vec::new(),
@@ -141,8 +169,14 @@ impl Tab {
     /// Puts another place where this one is, which Back does not go to: a server that turned out to
     /// be a folder.
     pub fn replace(&mut self, place: Place) {
+        let opening =
+            matches!(self.listing, Listing::Loading(opening) if opening != Opening::Quiet);
         self.history.replace(place);
         self.entered();
+        // For the user it is still the same place that opens.
+        if opening {
+            self.listing = Listing::Loading(Opening::Shown);
+        }
     }
 
     /// Back or forward. The folder left is selected when it is inside the one shown.
@@ -170,12 +204,21 @@ impl Tab {
 
     fn entered(&mut self) {
         self.generation += 1;
-        self.listing = Listing::Loading;
+        self.listing = Listing::Loading(Opening::Quiet);
         self.entries.clear();
         self.expanded.clear();
         self.selection.clear();
         self.pending.clear();
         self.rebuild();
+    }
+
+    /// The place has been opening for `elapsed`. False when it no longer opens.
+    pub fn keep_opening(&mut self, elapsed: Duration, progress: Option<(usize, usize)>) -> bool {
+        let opens = matches!(self.listing, Listing::Loading(_));
+        if opens {
+            self.listing = Listing::Loading(Opening::after(elapsed, progress));
+        }
+        opens
     }
 
     /// Whether a listing of this place runs.
@@ -572,7 +615,7 @@ mod tests {
     fn going_back_selects_the_folder_that_was_left() {
         let mut tab = tab(ViewMode::Icons);
         assert!(tab.go(Place::Folder("/x/Docs".into())));
-        assert_eq!(tab.listing, Listing::Loading);
+        assert_eq!(tab.listing, Listing::Loading(Opening::Quiet));
         assert!(tab.step(false));
         tab.set_entries(
             vec![
@@ -583,6 +626,25 @@ mod tests {
         );
         assert_eq!(tab.selected_paths(), [Path::new("/x/Docs")]);
         assert!(!tab.is_selecting());
+    }
+
+    #[test]
+    fn a_place_that_takes_long_tells_more_and_more() {
+        let mut tab = tab(ViewMode::Icons);
+        let (short, long) = (Duration::from_millis(500), Duration::from_secs(5));
+        assert!(!tab.keep_opening(long, None), "it is listed");
+        assert_eq!(tab.listing, Listing::Ready);
+        tab.go(Place::Folder("/x/Docs".into()));
+        assert!(tab.keep_opening(Duration::ZERO, None));
+        assert_eq!(tab.listing, Listing::Loading(Opening::Quiet));
+        tab.keep_opening(short, Some((1, 9)));
+        assert_eq!(tab.listing, Listing::Loading(Opening::Shown));
+        tab.keep_opening(long, Some((2, 9)));
+        assert_eq!(tab.listing, Listing::Loading(Opening::Slow(Some((2, 9)))));
+        tab.replace(Place::Folder("/y".into()));
+        assert_eq!(tab.listing, Listing::Loading(Opening::Shown));
+        tab.go(Place::Folder("/z".into()));
+        assert_eq!(tab.listing, Listing::Loading(Opening::Quiet));
     }
 
     #[test]

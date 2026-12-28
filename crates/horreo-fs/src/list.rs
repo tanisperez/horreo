@@ -4,20 +4,50 @@ use std::fs::{self, DirEntry, Metadata};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use horreo_core::{Entry, EntryKind};
+
+/// How far a listing is, for a folder that takes long. Another thread may look at it.
+#[derive(Debug, Default)]
+pub struct Progress {
+    read: AtomicUsize,
+    /// Zero until the names are known.
+    total: AtomicUsize,
+}
+
+impl Progress {
+    /// The items read and how many there are, once it is known.
+    pub fn get(&self) -> Option<(usize, usize)> {
+        let total = self.total.load(Ordering::Relaxed);
+        (total > 0).then(|| (self.read.load(Ordering::Relaxed), total))
+    }
+}
 
 /// Every item of `folder`, hidden ones included, in no order. An item that disappears or cannot
 /// be read while listing is still shown, without its size: only the folder itself fails.
 pub fn read_folder(folder: &Path) -> io::Result<Vec<Arc<Entry>>> {
+    read_folder_telling(folder, &Progress::default())
+}
+
+/// [`read_folder`], which tells `progress` how far it is.
+pub fn read_folder_telling(folder: &Path, progress: &Progress) -> io::Result<Vec<Arc<Entry>>> {
     let items: Vec<DirEntry> = fs::read_dir(folder)?
         .filter_map(|item| {
             item.map_err(|error| log::debug!("an item of a folder could not be read: {error}"))
                 .ok()
         })
         .collect();
+    progress.total.store(items.len(), Ordering::Relaxed);
     let read = |items: &[DirEntry]| -> Vec<Arc<Entry>> {
-        items.iter().map(|item| Arc::new(entry(item))).collect()
+        items
+            .iter()
+            .map(|item| {
+                let entry = Arc::new(entry(item));
+                progress.read.fetch_add(1, Ordering::Relaxed);
+                entry
+            })
+            .collect()
     };
     // The names come together, but Linux gives the size and the date of each file apart. Windows
     // gives everything at once.
@@ -142,7 +172,10 @@ mod tests {
         for index in 0..PARALLEL + 5 {
             fs::write(dir.path().join(index.to_string()), "x").unwrap();
         }
-        let mut entries = read_folder(dir.path()).unwrap();
+        let progress = Progress::default();
+        assert_eq!(progress.get(), None);
+        let mut entries = read_folder_telling(dir.path(), &progress).unwrap();
+        assert_eq!(progress.get(), Some((PARALLEL + 5, PARALLEL + 5)));
         entries.sort_by(|a, b| a.path.cmp(&b.path));
         entries.dedup();
         assert_eq!(entries.len(), PARALLEL + 5);

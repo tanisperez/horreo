@@ -56,6 +56,15 @@ impl AppView {
         }
         columns.push(match self.tab().state.listing {
             Listing::Ready if !self.tab().state.rows().is_empty() => self.render_last_column(cx),
+            // It opens in the column it will fill.
+            Listing::Loading(_) => div()
+                .flex_none()
+                .w(px(place
+                    .as_deref()
+                    .map_or(COLUMN_WIDTH, |place| self.column_width(place))))
+                .h_full()
+                .child(content)
+                .into_any_element(),
             // Empty, or it could not be read: the message takes a column.
             _ => div()
                 .flex_none()

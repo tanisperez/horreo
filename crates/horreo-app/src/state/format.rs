@@ -88,6 +88,16 @@ pub fn items(count: usize) -> String {
     plural("status.items", count)
 }
 
+/// `2,140 of 8,312 items`, while a folder is read.
+pub fn items_read(read: usize, total: usize) -> String {
+    t!(
+        "content.opening_items",
+        read = format_integer(read as u64),
+        total = format_integer(total as u64)
+    )
+    .into_owned()
+}
+
 /// `3 of 248 selected`.
 pub fn selected(count: usize, total: usize) -> String {
     t!(

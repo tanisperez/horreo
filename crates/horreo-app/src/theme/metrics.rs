@@ -76,6 +76,9 @@ pub const PROPERTIES_WIDTH: f32 = 440.0;
 #[cfg(target_os = "linux")]
 pub const PROPERTIES_SELECT_WIDTH: f32 = 300.0;
 
+/// The circle of a place that is opening.
+pub const OPENING_SPINNER_SIZE: f32 = 28.0;
+
 /// The folder of a match, in the list of a search.
 pub const LIST_FOLDER_WIDTH: f32 = 220.0;
 

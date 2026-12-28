@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::ContextMenuExt as _;
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -15,12 +16,13 @@ use rust_i18n::t;
 use telaio_ui::components::{EmptyState, SecondaryButton};
 
 use crate::actions::*;
+use crate::state::format;
 use crate::state::place::Place;
 use crate::state::settings::ViewMode;
-use crate::state::tab::Listing;
+use crate::state::tab::{Listing, Opening};
 use crate::theme::PaletteExt;
 use crate::theme::folder::folder_colors;
-use crate::theme::metrics::{RADIUS_SM, RENAME_HEIGHT, RENAME_PADDING};
+use crate::theme::metrics::{OPENING_SPINNER_SIZE, RADIUS_SM, RENAME_HEIGHT, RENAME_PADDING};
 
 use super::item_icon::{IconStyle, user_folder_icon};
 use super::root::AppView;
@@ -38,7 +40,7 @@ impl AppView {
     ) -> AnyElement {
         let tab = &self.tab().state;
         let content = match &tab.listing {
-            Listing::Loading => div().size_full().into_any_element(),
+            Listing::Loading(opening) => self.render_opening(*opening, cx),
             Listing::Failed(message) => {
                 let network = match tab.place() {
                     Place::Server(_) => true,
@@ -191,6 +193,46 @@ impl AppView {
         };
         files
             .context_menu(move |menu, window, cx| Self::item_menu(&view, menu, window, cx))
+            .into_any_element()
+    }
+
+    /// The place is opening. Animated, so it is only on screen while the place is read.
+    fn render_opening(&self, opening: Opening, cx: &mut Context<Self>) -> AnyElement {
+        let slow = match opening {
+            Opening::Quiet => return div().size_full().into_any_element(),
+            Opening::Shown => None,
+            Opening::Slow(progress) => Some(progress),
+        };
+        let palette = cx.palette();
+        let tab = &self.tab().state;
+        let title = t!("content.opening", name = self.place_name(tab.place()));
+        let title = match slow {
+            None => div().text_color(palette.fg_muted),
+            Some(_) => div().text_size(px(14.0)).font_semibold(),
+        }
+        .child(title);
+        let count = slow
+            .flatten()
+            .map(|(read, total)| format::items_read(read, total));
+        let cancel = (slow.is_some() && tab.can_go_back()).then(|| {
+            SecondaryButton::new("cancel-opening", t!("common.cancel"))
+                .on_click(cx.listener(|this, _, _, cx| this.step(false, cx)))
+        });
+        v_flex()
+            .size_full()
+            .items_center()
+            .justify_center()
+            .gap(px(12.0))
+            .text_center()
+            .child(
+                Spinner::new()
+                    .icon(IconName::LoaderCircle)
+                    .with_size(px(OPENING_SPINNER_SIZE))
+                    .color(palette.accent_text),
+            )
+            .child(title)
+            .children(count.map(|count| div().text_color(palette.fg_muted).child(count)))
+            .children(cancel.map(|cancel| div().mt(px(4.0)).child(cancel)))
             .into_any_element()
     }
 

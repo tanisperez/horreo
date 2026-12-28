@@ -145,6 +145,16 @@ _version: 2
   es: "ene feb mar abr may jun jul ago sep oct nov dic"
   gl: "xan feb mar abr mai xuñ xul ago set out nov dec"
   it: "gen feb mar apr mag giu lug ago set ott nov dic"
+"content.opening":
+  en: "Opening %{name}..."
+  es: "Abriendo %{name}..."
+  gl: "Abrindo %{name}..."
+  it: "Apertura di %{name}..."
+"content.opening_items":
+  en: "%{read} of %{total} items"
+  es: "%{read} de %{total} elementos"
+  gl: "%{read} de %{total} elementos"
+  it: "%{read} di %{total} elementi"
 "content.empty":
   en: "This folder is empty"
   es: "Esta carpeta está vacía"
