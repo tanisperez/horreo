@@ -22,8 +22,9 @@ const SETTINGS_FILE: &str = "settings.toml";
 /// Valid range of [`Settings::ui_font_size`], in points, and its step.
 pub const UI_FONT_SIZE_RANGE: RangeInclusive<f32> = 11.0..=16.0;
 pub const UI_FONT_SIZE_STEP: f32 = 1.0;
-/// Valid range of [`Settings::icon_size`], in logical pixels.
+/// Valid range of [`Settings::icon_size`], in logical pixels, and its step.
 pub const ICON_SIZE_RANGE: RangeInclusive<f32> = 40.0..=160.0;
+pub const ICON_SIZE_STEP: f32 = 4.0;
 
 /// The categories of the Settings modal, in the order of its left column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

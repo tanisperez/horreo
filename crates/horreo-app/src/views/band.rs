@@ -92,7 +92,7 @@ impl AppView {
     }
 
     /// A position of the mouse in the coordinates of what scrolls.
-    fn band_point(&self, position: Point<Pixels>) -> Point<f32> {
+    pub(super) fn band_point(&self, position: Point<Pixels>) -> Point<f32> {
         let scroll = self.tab().scroll.0.borrow();
         let inside = position - scroll.base_handle.bounds().origin - scroll.base_handle.offset();
         point(inside.x.into(), inside.y.into())

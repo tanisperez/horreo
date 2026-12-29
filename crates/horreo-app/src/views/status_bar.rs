@@ -14,7 +14,7 @@ use telaio_ui::components::{IconButton, Slider, SliderEvent, SliderState};
 use crate::actions::ToggleSidebar;
 use crate::state::format;
 use crate::state::place::Place;
-use crate::state::settings::{ICON_SIZE_RANGE, ViewMode};
+use crate::state::settings::{ICON_SIZE_RANGE, ICON_SIZE_STEP, ViewMode};
 use crate::state::tab::Listing;
 use crate::theme::PaletteExt;
 use crate::theme::metrics::{
@@ -37,7 +37,7 @@ impl AppView {
             SliderState::new()
                 .min(*ICON_SIZE_RANGE.start())
                 .max(*ICON_SIZE_RANGE.end())
-                .step(4.0)
+                .step(ICON_SIZE_STEP)
                 .default_value(size)
         });
         cx.subscribe_in(&slider, window, |this, _, event, _, cx| match event {

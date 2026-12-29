@@ -89,6 +89,10 @@ pub struct AppView {
     /// What was typed to go to a file, and when: it starts again after a pause.
     pub(super) typed: (String, Option<Instant>),
     pub(super) icon_slider: Entity<telaio_ui::components::SliderState>,
+    /// The part of a line of the wheel that has not changed the size of the icons yet.
+    pub(super) icon_wheel: f32,
+    /// Saves the size of the icons when the wheel stops.
+    pub(super) icon_save: Option<Task<()>>,
     pub(super) updater: Entity<Updater>,
     pub(super) transfers: Transfers,
     pub(super) undo: Vec<UndoStep>,
@@ -165,6 +169,8 @@ impl AppView {
             select_first: false,
             typed: (String::new(), None),
             icon_slider: Self::new_icon_slider(settings.icon_size, window, cx),
+            icon_wheel: 0.0,
+            icon_save: None,
             updater: Self::new_updater(settings.check_updates, cx),
             transfers: Transfers::default(),
             undo: Vec::new(),
