@@ -7,7 +7,7 @@ and are tested without one.
 horreo-app      window, views and state
  ├─ horreo-cli      command line: --help, --version, --file-manager
  │   └─ horreo-desktop
- ├─ horreo-desktop  Win+E and Meta+E, folders by default, open with, terminals, clipboard, eject
+ ├─ horreo-desktop  Win+E and Meta+E, folders by default, open with, terminals, Fardo, clipboard, eject
  ├─ horreo-net      shared folders and SSH: GVfs on Linux, UNC paths and WSL on Windows
  ├─ horreo-fs       list, watch, search, copy, move, trash, compress
  └─ horreo-core     entries, sorting, names, addresses, history (no IO)

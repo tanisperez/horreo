@@ -11,7 +11,7 @@ use gpui_kit::component::*;
 use gpui_kit::*;
 use horreo_core::crumbs::name_of;
 use horreo_core::name::NameError;
-use horreo_desktop::clipboard;
+use horreo_desktop::{clipboard, fardo};
 use horreo_fs::edit::{self, EditError};
 use horreo_fs::{Action, Report, Request, transfer, trash_bin};
 use rust_i18n::t;
@@ -279,7 +279,73 @@ impl AppView {
             _ => Place::Folder(folder.clone()).name(),
         };
         let paths = entries.iter().map(|entry| entry.path.clone()).collect();
+        if self.fardo.is_some() {
+            self.run_fardo(fardo::Task::Compress, paths, window, cx);
+            return;
+        }
         self.start_job(Work::Compress(paths, folder, name), window, cx);
+    }
+
+    /// Looks for Fardo again: it can be installed or removed while Hórreo is open.
+    pub(super) fn look_for_fardo(&mut self, cx: &mut Context<Self>) {
+        let find = cx.background_spawn(async { fardo::find() });
+        cx.spawn(async move |this, cx| {
+            let found = find.await;
+            // Only the menu shows it, and it reads it when it opens.
+            let _ = this.update(cx, |view, _| view.fardo = found);
+        })
+        .detach();
+    }
+
+    /// Extracts or compresses the selected items with Fardo, which does the rest in its window.
+    pub(super) fn run_fardo(
+        &mut self,
+        task: fardo::Task,
+        paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(program) = self.fardo.clone() else {
+            return;
+        };
+        self.run_outside(
+            move || fardo::run(&program, &task, &paths),
+            |error| t!("open.failed", name = "Fardo", error = error).into_owned(),
+            window,
+            cx,
+        );
+    }
+
+    /// Asks for a folder and extracts the archives in it.
+    pub(super) fn extract_to(
+        &mut self,
+        paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let asked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(t!("action.extract").into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let folder = match asked.await {
+                Ok(Ok(Some(folders))) => folders.into_iter().next(),
+                Ok(Err(error)) => {
+                    log::warn!("the system could not ask for a folder: {error}");
+                    None
+                }
+                _ => None,
+            };
+            let Some(folder) = folder else {
+                return;
+            };
+            let _ = this.update_in(cx, |view, window, cx| {
+                view.run_fardo(fardo::Task::ExtractTo(folder), paths, window, cx)
+            });
+        })
+        .detach();
     }
 
     /// Copies or moves items into a folder.

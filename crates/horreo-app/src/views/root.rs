@@ -109,6 +109,8 @@ pub struct AppView {
     pub(super) trashed: Vec<(PathBuf, Trashed)>,
     /// The right button was pressed on an item, not on the empty part.
     pub(super) menu_on_item: bool,
+    /// Where Fardo is, when it is installed: the menu extracts and compresses with it.
+    pub(super) fardo: Option<PathBuf>,
     pub(super) settings_page: SettingsPage,
     window: AnyWindowHandle,
     title: String,
@@ -129,6 +131,7 @@ impl AppView {
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.refresh_volumes(cx);
+                this.look_for_fardo(cx);
                 if this.tab().find.is_none() {
                     this.refresh_untold(cx);
                 }
@@ -182,6 +185,7 @@ impl AppView {
             dragging: Vec::new(),
             trashed: Vec::new(),
             menu_on_item: false,
+            fardo: None,
             settings_page: SettingsPage::default(),
             window: window.window_handle(),
             title: String::new(),
@@ -189,6 +193,7 @@ impl AppView {
             _activation: activation,
         };
         view.refresh_volumes(cx);
+        view.look_for_fardo(cx);
         // The one of the session may not have started, or not yet.
         cx.background_spawn(async { horreo_desktop::shortcut::ensure_listener() })
             .detach();

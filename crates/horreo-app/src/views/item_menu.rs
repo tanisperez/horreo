@@ -8,6 +8,7 @@ use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::*;
 use gpui_kit::*;
 use horreo_core::Entry;
+use horreo_desktop::fardo::{self, Task};
 use rust_i18n::t;
 
 use crate::actions::*;
@@ -142,8 +143,12 @@ fn files_menu(
         false => single.is_some() && folder.is_none(),
     };
     if asked {
-        let paths = entries.iter().map(|entry| entry.path.clone()).collect();
-        menu = open_with(view, menu, paths, window, cx);
+        menu = open_with(view, menu, paths_of(entries), window, cx);
+    }
+    let fardo = view.read(cx).fardo.is_some();
+    let archives = |entry: &Arc<Entry>| !entry.is_folder() && fardo::is_archive(&entry.name);
+    if fardo && entries.iter().all(archives) {
+        menu = extract_with_fardo(view, menu, paths_of(entries));
     }
     menu = menu
         .item(item(IconName::Eye, t!("action.quick_look"), QuickLook))
@@ -156,12 +161,16 @@ fn files_menu(
             DuplicateItems,
         ))
         .separator()
-        .item(item(IconName::Pencil, t!("action.rename"), RenameItem).disabled(single.is_none()))
-        .item(item(
+        .item(item(IconName::Pencil, t!("action.rename"), RenameItem).disabled(single.is_none()));
+    menu = match fardo {
+        true => compress_with_fardo(view, menu, paths_of(entries), window, cx),
+        // Hórreo alone only makes a zip.
+        false => menu.item(item(
             IconName::Archive,
             t!("action.compress"),
             CompressItems,
-        ));
+        )),
+    };
     if let Some(folder) = folder {
         let (favorite, path) = (view.clone(), folder.path.clone());
         let label = match view.read(cx).settings.favorites.contains(&path) {
@@ -190,6 +199,68 @@ fn files_menu(
             t!("action.properties"),
             ShowProperties,
         ))
+}
+
+fn paths_of(entries: &[Arc<Entry>]) -> Vec<PathBuf> {
+    entries.iter().map(|entry| entry.path.clone()).collect()
+}
+
+fn extract_with_fardo(view: &Entity<AppView>, menu: PopupMenu, paths: Vec<PathBuf>) -> PopupMenu {
+    let (here, to) = (view.clone(), view.clone());
+    let archives = paths.clone();
+    menu.separator()
+        .item(
+            PopupMenuItem::new(t!("action.extract_here"))
+                .icon(Icon::new(IconName::PackageOpen))
+                .on_click(move |_, window, cx| {
+                    let paths = archives.clone();
+                    here.update(cx, |view, cx| {
+                        view.run_fardo(Task::ExtractHere, paths, window, cx)
+                    });
+                }),
+        )
+        .item(
+            PopupMenuItem::new(t!("action.extract_to"))
+                .icon(Icon::new(IconName::FolderOutput))
+                .on_click(move |_, window, cx| {
+                    let paths = paths.clone();
+                    to.update(cx, |view, cx| view.extract_to(paths, window, cx));
+                }),
+        )
+        .separator()
+}
+
+fn compress_with_fardo(
+    view: &Entity<AppView>,
+    menu: PopupMenu,
+    paths: Vec<PathBuf>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let view = view.clone();
+    menu.submenu_with_icon(
+        Some(Icon::new(IconName::Archive)),
+        t!("action.compress"),
+        window,
+        cx,
+        move |menu, _, _| {
+            let entry = |label: SharedString, task: Task| {
+                let (view, paths) = (view.clone(), paths.clone());
+                PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                    let (task, paths) = (task.clone(), paths.clone());
+                    view.update(cx, |view, cx| view.run_fardo(task, paths, window, cx));
+                })
+            };
+            fardo::FORMATS
+                .into_iter()
+                .fold(menu, |menu, format| {
+                    let label = t!("action.compress_as", format = format).into();
+                    menu.item(entry(label, Task::CompressAs(format)))
+                })
+                .separator()
+                .item(entry(t!("action.compress_options").into(), Task::Compress))
+        },
+    )
 }
 
 /// The applications for a folder or for all the selected files. Asking the system for them takes

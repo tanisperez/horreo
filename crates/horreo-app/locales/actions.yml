@@ -95,6 +95,31 @@ _version: 2
   es: "Comprimir"
   gl: "Comprimir"
   it: "Comprimi"
+"action.compress_as":
+  en: "As %{format}"
+  es: "En %{format}"
+  gl: "En %{format}"
+  it: "In %{format}"
+"action.compress_options":
+  en: "With options..."
+  es: "Con opciones..."
+  gl: "Con opcións..."
+  it: "Con opzioni..."
+"action.extract":
+  en: "Extract"
+  es: "Extraer"
+  gl: "Extraer"
+  it: "Estrai"
+"action.extract_here":
+  en: "Extract here"
+  es: "Extraer aquí"
+  gl: "Extraer aquí"
+  it: "Estrai qui"
+"action.extract_to":
+  en: "Extract to..."
+  es: "Extraer en..."
+  gl: "Extraer en..."
+  it: "Estrai in..."
 "action.trash":
   en: "Move to the trash"
   es: "Mover a la papelera"

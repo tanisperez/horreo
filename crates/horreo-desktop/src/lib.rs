@@ -7,11 +7,13 @@
 //! - [`clipboard`]: the files copied here and in the other file managers.
 //! - [`open`]: other applications, and which one opens each type of file.
 //! - [`terminals`]: a terminal in a folder.
+//! - [`fardo`]: extracting and compressing with Fardo.
 
 pub mod clipboard;
 pub mod eject;
 #[cfg(target_os = "linux")]
 mod entry;
+pub mod fardo;
 pub mod folders;
 pub mod open;
 pub mod shortcut;
