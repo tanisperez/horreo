@@ -20,9 +20,9 @@ use crate::actions::*;
 use crate::state::place::Place;
 use crate::state::settings::ViewMode;
 use crate::theme::metrics::{
-    LOGO_SIZE, RADIUS_MD, SEARCH_TRIGGER_HEIGHT, SEARCH_TRIGGER_MIN_WINDOW, SEARCH_TRIGGER_WIDTH,
-    SWITCHER_NAME_MAX, TITLE_ACTIONS_GAP, TITLE_BAR_HEIGHT, TITLE_BUTTON, TITLE_BUTTON_ICON,
-    TITLE_VIEWS_GAP,
+    CHOOSER_PLACE_MAX, CHOOSER_SEARCH_MIN_WINDOW, LOGO_SIZE, RADIUS_MD, SEARCH_TRIGGER_HEIGHT,
+    SEARCH_TRIGGER_MIN_WINDOW, SEARCH_TRIGGER_WIDTH, SWITCHER_NAME_MAX, TITLE_ACTIONS_GAP,
+    TITLE_BAR_HEIGHT, TITLE_BUTTON, TITLE_BUTTON_ICON, TITLE_VIEWS_GAP,
 };
 use crate::theme::{Palette, PaletteExt};
 
@@ -47,7 +47,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let palette = cx.palette();
-        let wide = f32::from(window.viewport_size().width) >= SEARCH_TRIGGER_MIN_WINDOW;
+        let wide = self.is_wide(window);
         let bar = telaio_app::window::title_bar(window, cx)
             .on_close_window(cx.listener(|this, _, window, cx| {
                 if this.should_close(window, cx) {
@@ -60,21 +60,31 @@ impl AppView {
                     .size_full()
                     .items_center()
                     .gap(px(BAR_GAP))
-                    .child(logo(LOGO_SIZE))
-                    .child(
-                        div()
-                            .ml(px(4.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(horreo_cli::IDENTITY.name),
-                    )
-                    .child(
-                        div()
-                            .w(px(1.0))
-                            .h(px(16.0))
-                            .ml(px(8.0))
-                            .mr(px(4.0))
-                            .bg(palette.border),
-                    )
+                    .map(|bar| match &self.chooser {
+                        // Another program asks: what for matters more than who answers.
+                        Some(chooser) => bar.child(
+                            div()
+                                .mr(px(TITLE_VIEWS_GAP))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(chooser.title()),
+                        ),
+                        None => bar
+                            .child(logo(LOGO_SIZE))
+                            .child(
+                                div()
+                                    .ml(px(4.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(horreo_cli::IDENTITY.name),
+                            )
+                            .child(
+                                div()
+                                    .w(px(1.0))
+                                    .h(px(16.0))
+                                    .ml(px(8.0))
+                                    .mr(px(4.0))
+                                    .bg(palette.border),
+                            ),
+                    })
                     .child(no_drag(self.render_history(cx)))
                     .child(no_drag(self.render_switcher(&palette, cx)))
                     .child(div().flex_1())
@@ -105,13 +115,15 @@ impl AppView {
                                         window.dispatch_action(Box::new(NewFolder), cx)
                                     }),
                             ))
-                            .child(no_drag(
-                                title_button("title-settings", IconName::Settings)
-                                    .tooltip(with_hint(t!("settings.title"), &OpenSettings, cx))
-                                    .on_click(|_, window, cx| {
-                                        window.dispatch_action(Box::new(OpenSettings), cx)
-                                    }),
-                            )),
+                            .children(self.chooser.is_none().then(|| {
+                                no_drag(
+                                    title_button("title-settings", IconName::Settings)
+                                        .tooltip(with_hint(t!("settings.title"), &OpenSettings, cx))
+                                        .on_click(|_, window, cx| {
+                                            window.dispatch_action(Box::new(OpenSettings), cx)
+                                        }),
+                                )
+                            })),
                     )
                     .child(div().w(px(2.0))),
             );
@@ -140,6 +152,15 @@ impl AppView {
                     }),
             )
             .into_any_element()
+    }
+
+    /// Whether the search box fits in the middle of the title bar.
+    pub(super) fn is_wide(&self, window: &Window) -> bool {
+        let least = match self.chooser {
+            Some(_) => CHOOSER_SEARCH_MIN_WINDOW,
+            None => SEARCH_TRIGGER_MIN_WINDOW,
+        };
+        f32::from(window.viewport_size().width) >= least
     }
 
     fn render_history(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -248,7 +269,10 @@ impl AppView {
             )
             .child(
                 div()
-                    .max_w(px(SWITCHER_NAME_MAX))
+                    .max_w(px(match self.chooser {
+                        Some(_) => CHOOSER_PLACE_MAX,
+                        None => SWITCHER_NAME_MAX,
+                    }))
                     .truncate()
                     .child(name.clone()),
             )

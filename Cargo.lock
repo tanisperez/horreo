@@ -3233,6 +3233,7 @@ dependencies = [
 name = "horreo-cli"
 version = "0.7.0-dev"
 dependencies = [
+ "horreo-core",
  "horreo-desktop",
  "log",
  "telaio-app",
@@ -3243,6 +3244,7 @@ name = "horreo-core"
 version = "0.7.0-dev"
 dependencies = [
  "pretty_assertions",
+ "serde",
  "thiserror 2.0.21",
 ]
 
@@ -3253,8 +3255,11 @@ dependencies = [
  "arboard",
  "async-channel",
  "dirs 6.0.0",
+ "horreo-core",
  "log",
  "pretty_assertions",
+ "serde",
+ "serde_json",
  "telaio-app",
  "tempfile",
  "thiserror 2.0.21",

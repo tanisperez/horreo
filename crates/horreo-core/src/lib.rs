@@ -2,6 +2,7 @@
 //! sorted, which names are valid, how a network address is written and where a tab has been.
 
 pub mod address;
+pub mod choose;
 pub mod crumbs;
 pub mod entry;
 pub mod history;

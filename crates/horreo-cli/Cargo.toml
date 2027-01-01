@@ -10,6 +10,7 @@ authors.workspace = true
 [dependencies]
 log = { workspace = true }
 telaio-app = { workspace = true }
+horreo-core = { path = "../horreo-core" }
 horreo-desktop = { path = "../horreo-desktop" }
 
 [lints]

@@ -2,18 +2,21 @@
 //! the window. No `gpui`, so everything is unit tested without a window.
 //!
 //! [`start`] reads every argument: `-h`/`--help`, `-V`/`--version`, `--file-manager=...` and
-//! `--shortcut-listener` run and exit, an unknown option is a usage error, and everything else is something to open (after
+//! `--shortcut-listener` run and exit, `--portal` answers the other programs, an unknown option is a usage error, and everything else is something to open (after
 //! `--`, even what starts with a dash).
 
 pub mod file_manager;
 pub mod info;
 pub mod listener;
+#[cfg(target_os = "linux")]
+pub mod portal;
 
 use std::ffi::OsString;
 use std::io::Write;
 use std::process::ExitCode;
 use std::sync::LazyLock;
 
+use horreo_core::choose::Question;
 use horreo_desktop::folders::FROM_WINDOWS;
 use telaio_app::AppIdentity;
 
@@ -77,6 +80,9 @@ pub enum Command {
     /// `--shortcut-listener` and `--shortcut-listener=stop`, not in the help: Hórreo and the
     /// Windows installer run them.
     Listener(Listener),
+    /// `--portal`, which D-Bus runs.
+    #[cfg(target_os = "linux")]
+    Portal,
     /// An option Hórreo does not know: a usage error.
     Unknown(String),
 }
@@ -93,6 +99,10 @@ impl Command {
         if let Some(listener) = Listener::parse(arg) {
             return Some(Command::Listener(listener));
         }
+        #[cfg(target_os = "linux")]
+        if arg == horreo_desktop::portal::SERVICE {
+            return Some(Command::Portal);
+        }
         // A lone `-` is a file name, as for most tools.
         (arg.starts_with('-') && arg != "-").then(|| Command::Unknown(arg.to_string()))
     }
@@ -103,6 +113,8 @@ impl Command {
             Command::Info(info) => info.run(),
             Command::FileManager(file_manager) => file_manager.run(),
             Command::Listener(listener) => listener.run(),
+            #[cfg(target_os = "linux")]
+            Command::Portal => portal::run(),
             Command::Unknown(option) => {
                 let _ = std::io::stderr().write_all(unknown_option(&option).as_bytes());
                 telaio_app::cli::EXIT_USAGE
@@ -124,6 +136,8 @@ pub struct Opening {
     pub targets: Vec<OsString>,
     /// Windows opens the folder for another application, which may then ask to select a file.
     pub from_windows: bool,
+    /// Another program waits for the files that are chosen.
+    pub question: Option<Question>,
 }
 
 /// What the command line asks for.
@@ -133,6 +147,9 @@ pub enum Launch {
     Command(Command),
     /// Open the window.
     Open(Opening),
+    /// Open it to choose files for another program.
+    #[cfg(target_os = "linux")]
+    Choose,
 }
 
 /// Reads the arguments (without the program name). The first command found wins; `--` ends the
@@ -152,6 +169,10 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Launch {
                 options = false;
                 continue;
             }
+            #[cfg(target_os = "linux")]
+            if arg == horreo_desktop::portal::WINDOW {
+                return Launch::Choose;
+            }
             if let Some(command) = arg.to_str().and_then(Command::parse) {
                 return Launch::Command(command);
             }
@@ -166,6 +187,8 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Launch {
 pub fn start(args: impl IntoIterator<Item = OsString>) -> Result<Opening, ExitCode> {
     match parse_args(args) {
         Launch::Open(opening) => Ok(opening),
+        #[cfg(target_os = "linux")]
+        Launch::Choose => portal::window(),
         Launch::Command(command) => Err(command.run()),
     }
 }
@@ -181,7 +204,7 @@ mod tests {
     fn open(list: &[&str]) -> Launch {
         Launch::Open(Opening {
             targets: args(list),
-            from_windows: false,
+            ..Opening::default()
         })
     }
 
@@ -227,8 +250,20 @@ mod tests {
             Launch::Open(Opening {
                 targets: args(&[r"C:\."]),
                 from_windows: true,
+                ..Opening::default()
             })
         );
         assert!(unknown_option("--foo").contains("horreo --help"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn it_chooses_files_for_the_others() {
+        assert_eq!(
+            parse_args(args(&["--portal"])),
+            Launch::Command(Command::Portal)
+        );
+        assert_eq!(parse_args(args(&["--choose"])), Launch::Choose);
+        assert_eq!(parse_args(args(&["--", "--choose"])), open(&["--choose"]));
     }
 }

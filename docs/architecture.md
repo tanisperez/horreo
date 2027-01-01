@@ -7,7 +7,8 @@ and are tested without one.
 horreo-app      window, views and state
  ├─ horreo-cli      command line: --help, --version, --file-manager
  │   └─ horreo-desktop
- ├─ horreo-desktop  Win+E and Meta+E, folders by default, open with, terminals, Fardo, clipboard, eject
+ ├─ horreo-desktop  Win+E and Meta+E, folders by default, open with, terminals, Fardo, clipboard, eject,
+ │                  choosing files for other programs
  ├─ horreo-net      shared folders and SSH: GVfs on Linux, UNC paths and WSL on Windows
  ├─ horreo-fs       list, watch, search, copy, move, trash, compress
  └─ horreo-core     entries, sorting, names, addresses, history (no IO)
@@ -133,3 +134,20 @@ and each application asks with one of them.
 This PC opens the home folder and the recycle bin opens the trash. The other places of Windows, such
 as the Control Panel, go back to Explorer. An application that runs `explorer.exe` by itself still
 opens Explorer.
+
+## Choosing files for other programs
+
+On Linux, Hórreo is a backend of `org.freedesktop.impl.portal.FileChooser` (`horreo-desktop/src/portal.rs`).
+
+1. A program asks xdg-desktop-portal for a file, for example a picture.
+2. The portal calls `org.freedesktop.impl.portal.desktop.horreo`, and D-Bus starts `horreo --portal`. It has no
+   window and waits without working.
+3. For each question it starts `horreo --choose`, which reads the question as JSON in its input. It is the usual
+   window, with the files of the type asked for and the bar of `views/chooser.rs` in place of the status bar.
+4. The window writes its answer in its output and ends. Without an answer, nothing was chosen. When the program
+   takes its question back, the window is closed.
+
+- `horreo.portal` is for the desktop Vesper. Another one needs its `portals.conf` to name `horreo`.
+- The window does not write the settings of Hórreo.
+- The types that come as MIME are turned into names with the lists of shared-mime-info.
+- The window does not stay over the one that asked: gpui cannot take the window of another program as its parent.

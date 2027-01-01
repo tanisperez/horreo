@@ -127,6 +127,10 @@ impl AppView {
                     this.close_find(window, cx);
                     return;
                 }
+                if this.chooser.is_some() {
+                    this.cancel_choice(window, cx);
+                    return;
+                }
                 this.tab_mut().state.selection.clear();
                 cx.notify();
             }))

@@ -14,6 +14,10 @@ log = { workspace = true }
 thiserror = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+async-channel = { workspace = true }
+horreo-core = { path = "../horreo-core" }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 zbus = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]

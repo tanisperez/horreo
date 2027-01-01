@@ -240,6 +240,9 @@ install_release() {
         if [[ $rel == applications/$app_id.desktop ]]; then
             sed "s|^Exec=$name |Exec=$prefix/bin/$name |" "$src/share/$rel" |
                 install -Dm644 /dev/stdin "$prefix/share/$rel"
+        elif [[ $rel == dbus-1/services/* ]]; then
+            sed "s|^Exec=/usr/bin/$name |Exec=$prefix/bin/$name |" "$src/share/$rel" |
+                install -Dm644 /dev/stdin "$prefix/share/$rel"
         else
             install -Dm644 "$src/share/$rel" "$prefix/share/$rel"
         fi

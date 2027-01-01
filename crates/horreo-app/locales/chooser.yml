@@ -1,0 +1,57 @@
+# Choosing files for another program. Rules and glossary: docs/i18n.md
+_version: 2
+"chooser.open":
+  en: "Open"
+  es: "Abrir"
+  gl: "Abrir"
+  it: "Apri"
+"chooser.folder":
+  en: "Choose folder"
+  es: "Elegir carpeta"
+  gl: "Escoller cartafol"
+  it: "Scegli cartella"
+"chooser.save":
+  en: "Save"
+  es: "Guardar"
+  gl: "Gardar"
+  it: "Salva"
+"chooser.save_all":
+  en: "%{items} will be saved in this folder"
+  es: "Se guardarán %{items} en esta carpeta"
+  gl: "Gardaranse %{items} neste cartafol"
+  it: "Salvataggio di %{items} in questa cartella"
+"chooser.name":
+  en: "Name"
+  es: "Nombre"
+  gl: "Nome"
+  it: "Nome"
+"chooser.cancel":
+  en: "Cancel"
+  es: "Cancelar"
+  gl: "Cancelar"
+  it: "Annulla"
+"chooser.missing":
+  en: "It does not exist"
+  es: "No existe"
+  gl: "Non existe"
+  it: "Non esiste"
+"chooser.not_a_folder":
+  en: "It is not a folder"
+  es: "No es una carpeta"
+  gl: "Non é un cartafol"
+  it: "Non è una cartella"
+"chooser.replace":
+  en: "Replace \"%{name}\"?"
+  es: "¿Reemplazar «%{name}»?"
+  gl: "Substituír «%{name}»?"
+  it: "Sostituire «%{name}»?"
+"chooser.replace_detail":
+  en: "There is already a file with that name. What it has will be lost."
+  es: "Ya hay un archivo con ese nombre. Lo que tiene se perderá."
+  gl: "Xa hai un ficheiro con ese nome. O que ten perderase."
+  it: "Esiste già un file con questo nome. Il suo contenuto andrà perso."
+"chooser.replace_confirm":
+  en: "Replace"
+  es: "Reemplazar"
+  gl: "Substituír"
+  it: "Sostituisci"

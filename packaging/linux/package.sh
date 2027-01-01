@@ -59,6 +59,7 @@ out_dir=$(cd "$out_dir" && pwd)
 binary=$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")
 
 app_id=codes.tanis.horreo
+portal=org.freedesktop.impl.portal.desktop.horreo
 sizes=(16 24 32 48 64 128 256 512)
 
 # 1. Tarball with a /usr-like prefix layout.
@@ -68,6 +69,8 @@ trap 'rm -rf "$stage"' EXIT
 top=$stage/$name
 install -Dm755 "$binary" "$top/bin/horreo"
 install -Dm644 "$linux_dir/$app_id.desktop" "$top/share/applications/$app_id.desktop"
+install -Dm644 "$linux_dir/horreo.portal" "$top/share/xdg-desktop-portal/portals/horreo.portal"
+install -Dm644 "$linux_dir/$portal.service" "$top/share/dbus-1/services/$portal.service"
 install -Dm644 "$icons_dir/horreo.svg" \
     "$top/share/icons/hicolor/scalable/apps/$app_id.svg"
 for size in "${sizes[@]}"; do

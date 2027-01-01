@@ -10,6 +10,7 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use horreo_core::ServerAddress;
+use horreo_core::choose::Question;
 use horreo_fs::places::{self, UserFolder, Volume};
 use horreo_fs::trash_bin::Trashed;
 use horreo_fs::watch::FolderWatcher;
@@ -30,6 +31,7 @@ use crate::theme::PaletteExt;
 use crate::theme::metrics::{SIDEBAR_WIDTH, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN};
 
 use super::band::Band;
+use super::chooser::Chooser;
 use super::find::Find;
 use super::operations::{Clip, Rename, UndoStep};
 use super::preview::Preview;
@@ -112,6 +114,8 @@ pub struct AppView {
     /// Where Fardo is, when it is installed: the menu extracts and compresses with it.
     pub(super) fardo: Option<PathBuf>,
     pub(super) settings_page: SettingsPage,
+    /// Another program waits for the files that are chosen here.
+    pub(super) chooser: Option<Chooser>,
     window: AnyWindowHandle,
     title: String,
     _activation: Subscription,
@@ -121,6 +125,7 @@ impl AppView {
     pub fn new(
         settings: Settings,
         targets: Vec<Target>,
+        question: Option<Question>,
         show_whats_new: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -142,6 +147,8 @@ impl AppView {
             view.switcher_event(event, window, cx)
         })
         .detach();
+        let choosing = question.is_some();
+        let chooser = question.map(|question| Chooser::new(question, window, cx));
         let mut view = Self {
             recents: recents::load(),
             switcher,
@@ -174,7 +181,7 @@ impl AppView {
             icon_slider: Self::new_icon_slider(settings.icon_size, window, cx),
             icon_wheel: 0.0,
             icon_save: None,
-            updater: Self::new_updater(settings.check_updates, cx),
+            updater: Self::new_updater(settings.check_updates && !choosing, cx),
             transfers: Transfers::default(),
             undo: Vec::new(),
             clip: None,
@@ -187,6 +194,7 @@ impl AppView {
             menu_on_item: false,
             fardo: None,
             settings_page: SettingsPage::default(),
+            chooser,
             window: window.window_handle(),
             title: String::new(),
             settings,
@@ -195,8 +203,10 @@ impl AppView {
         view.refresh_volumes(cx);
         view.look_for_fardo(cx);
         // The one of the session may not have started, or not yet.
-        cx.background_spawn(async { horreo_desktop::shortcut::ensure_listener() })
-            .detach();
+        if !choosing {
+            cx.background_spawn(async { horreo_desktop::shortcut::ensure_listener() })
+                .detach();
+        }
         for target in targets {
             view.open_target(target, window, cx);
         }
@@ -207,6 +217,13 @@ impl AppView {
         if view.active != 0 {
             view.active = 0;
             view.shown(cx);
+        }
+        if view.chooser.as_ref().is_some_and(Chooser::starts_in_name) {
+            view.in_window(cx, |view, window, cx| {
+                if let Some(chooser) = &view.chooser {
+                    chooser.focus_name(window, cx);
+                }
+            });
         }
         if show_whats_new {
             view.in_window(cx, |view, window, cx| view.open_whats_new(window, cx));
@@ -281,7 +298,10 @@ impl AppView {
 
     /// Names the window after the place, for the task bar and the window switcher.
     fn update_title(&mut self, window: &mut Window) {
-        let title = self.place_name(self.tab().state.place());
+        let title = match &self.chooser {
+            Some(chooser) => chooser.window_title(),
+            None => self.place_name(self.tab().state.place()),
+        };
         if title != self.title {
             window.set_window_title(&title);
             self.title = title;
@@ -300,6 +320,10 @@ impl AppView {
 
     /// Writes the settings in the background.
     pub(super) fn save_settings(&self, cx: &mut Context<Self>) {
+        // The window of another program would undo what was changed meanwhile in the app.
+        if self.chooser.is_some() {
+            return;
+        }
         let settings = self.settings.clone();
         cx.background_spawn(async move { crate::state::settings::save_settings(&settings) })
             .detach();
@@ -335,7 +359,10 @@ impl Render for AppView {
         let tabs = (self.tabs.len() > 1).then(|| self.render_tabs(cx).into_any_element());
         let find = self.render_find_bar(window, cx);
         let content = self.render_content(window, cx);
-        let status_bar = self.render_status_bar(window, cx);
+        let status_bar = match &self.chooser {
+            Some(chooser) => self.render_chooser(chooser, window, cx),
+            None => self.render_status_bar(window, cx),
+        };
         let main = h_flex()
             .relative()
             .flex_1()
@@ -379,7 +406,6 @@ impl Render for AppView {
             .on_action(
                 cx.listener(|this, _: &PreviousTab, window, cx| this.cycle_tab(-1, window, cx)),
             )
-            .on_action(cx.listener(|this, _: &NewWindow, _, _| this.new_window()))
             .on_action(cx.listener(|this, _: &ViewIcons, _, cx| this.set_view(ViewMode::Icons, cx)))
             .on_action(cx.listener(|this, _: &ViewList, _, cx| this.set_view(ViewMode::List, cx)))
             .on_action(
@@ -393,9 +419,6 @@ impl Render for AppView {
             .on_action(cx.listener(|this, _: &OpenSwitcher, window, cx| {
                 this.switcher
                     .update(cx, |switcher, cx| switcher.toggle(window, cx));
-            }))
-            .on_action(cx.listener(|this, _: &CheckForUpdates, window, cx| {
-                this.check_for_updates(window, cx)
             }))
             .on_action(cx.listener(|this, _: &CopyPath, window, cx| this.copy_path(window, cx)))
             .on_action(
@@ -411,15 +434,21 @@ impl Render for AppView {
             .on_action(
                 cx.listener(|this, _: &OpenShortcuts, window, cx| this.open_shortcuts(window, cx)),
             )
-            .on_action(
-                cx.listener(|this, _: &ShowWhatsNew, window, cx| this.open_whats_new(window, cx)),
-            )
             .on_action(cx.listener(|this, _: &ConnectToServer, window, cx| {
                 this.open_connect(None, None, window, cx)
             }))
-            .on_action(
-                cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)),
-            )
+            .when(self.chooser.is_none(), |app| {
+                app.on_action(cx.listener(|this, _: &NewWindow, _, _| this.new_window()))
+                    .on_action(cx.listener(|this, _: &CheckForUpdates, window, cx| {
+                        this.check_for_updates(window, cx)
+                    }))
+                    .on_action(cx.listener(|this, _: &ShowWhatsNew, window, cx| {
+                        this.open_whats_new(window, cx)
+                    }))
+                    .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                        this.open_settings(window, cx)
+                    }))
+            })
             .child(title_bar)
             .child(main)
             .child(status_bar)

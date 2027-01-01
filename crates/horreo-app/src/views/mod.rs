@@ -2,6 +2,7 @@
 //! of it to `AppView`.
 
 mod band;
+mod chooser;
 mod columns;
 mod conflict;
 mod content;

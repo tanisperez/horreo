@@ -19,6 +19,8 @@ start there, and the live page is read before writing code. This page holds what
 | Its buttons on the right | 8 between them, 12 after the views |
 | Side bar | 216, from 168 to 360 |
 | Status bar | 30 |
+| Window that chooses files for another program | 1040 x 668 |
+| Its bar, in place of the status bar | 59, and 40 more with the choices of the program |
 | List row, list header | 30, 32 |
 | Column | 212, from 120 to 640 |
 | Columns of the list | at least 72, and 140 for the name |

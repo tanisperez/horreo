@@ -62,14 +62,17 @@ fn main() -> ExitCode {
         },
         false => (targets, None),
     };
+    let question = opening.question;
+    let choosing = question.is_some();
     // Recorded before the window opens, so a second one never shows the notes twice.
-    let show_whats_new = state::whats_new::opens_at_startup(
-        state::whats_new::VERSION,
-        &state::config::last_seen_version(),
-        settings.show_whats_new,
-        state::whats_new::NOTES.is_some(),
-    );
-    if state::whats_new::records(state::whats_new::VERSION) {
+    let show_whats_new = !choosing
+        && state::whats_new::opens_at_startup(
+            state::whats_new::VERSION,
+            &state::config::last_seen_version(),
+            settings.show_whats_new,
+            state::whats_new::NOTES.is_some(),
+        );
+    if !choosing && state::whats_new::records(state::whats_new::VERSION) {
         state::config::record_version(state::whats_new::VERSION);
     }
 
@@ -84,14 +87,21 @@ fn main() -> ExitCode {
             ..window::WindowSizes::default()
         };
         let mut options = window::options(cx, &IDENTITY, sizes);
-        let saved = state::window::load();
+        // The one that chooses has its own size, which is not kept.
+        let saved = (!choosing).then(state::window::load).flatten();
+        if choosing {
+            let size = theme::metrics::CHOOSER_SIZE;
+            options.window_bounds = Some(centered(size, cx));
+        }
         if let Some(saved) = saved {
             options.window_bounds = Some(saved_window_bounds(&saved, sizes, cx));
         }
         cx.spawn(async move |cx| {
             let opened = cx.open_window(options, move |window, cx| {
                 telaio_ui::ThemeChoice::from(theme_choice).apply(Some(window), cx);
-                let view = cx.new(|cx| AppView::new(settings, targets, show_whats_new, window, cx));
+                let view = cx.new(|cx| {
+                    AppView::new(settings, targets, question, show_whats_new, window, cx)
+                });
                 #[cfg(windows)]
                 if let Some(asked) = asked {
                     view.update(cx, |view, cx| view.select_asked(asked, cx));
@@ -105,7 +115,9 @@ fn main() -> ExitCode {
                         .update(cx, |view, cx| view.should_close(window, cx))
                         .unwrap_or(true)
                 });
-                remember_window_size(saved, &view, window, cx);
+                if !choosing {
+                    remember_window_size(saved, &view, window, cx);
+                }
                 // Always listening: Settings can switch to "System" at any time.
                 let weak = view.downgrade();
                 window::follow_system_appearance(window, move |cx| {
@@ -152,6 +164,23 @@ fn start_log(setting: LogLevel) {
     if let Some(value) = from_env.filter(|value| LogLevel::parse(value).is_none()) {
         log::warn!("ignoring {variable}={value:?}: not a log level");
     }
+}
+
+/// A window of this size, or of the one that fits, in the middle of the screen.
+fn centered(wanted: (f32, f32), cx: &App) -> WindowBounds {
+    // On Wayland the size has the shadow of the decorations, 20 px at each side.
+    let shadow = match cx.compositor_name() {
+        "Wayland" => 40.0,
+        _ => 0.0,
+    };
+    let wanted = size(px(wanted.0 + shadow), px(wanted.1 + shadow));
+    WindowBounds::Windowed(match cx.primary_display() {
+        Some(display) => {
+            let area = display.visible_bounds();
+            Bounds::centered_at(area.center(), wanted.min(&area.size))
+        }
+        None => Bounds::new(point(px(0.0), px(0.0)), wanted),
+    })
 }
 
 /// Where a window with a saved size opens: centered, as the first time.

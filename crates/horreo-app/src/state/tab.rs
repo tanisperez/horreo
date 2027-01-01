@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use horreo_core::choose::Wanted;
 use horreo_core::{Entry, History, Sorting, sort_entries};
 
 use super::place::Place;
@@ -76,6 +77,8 @@ pub struct Tab {
     pub view: ViewMode,
     sorting: Sorting,
     show_hidden: bool,
+    /// Only these are shown, while another program waits for a file.
+    wanted: Option<Wanted>,
     pub listing: Listing,
     /// Changes with every place, so a listing that arrives late is recognized.
     pub generation: u64,
@@ -102,6 +105,7 @@ impl Tab {
             view,
             sorting,
             show_hidden,
+            wanted: None,
             listing: Listing::Loading(Opening::Quiet),
             generation: 0,
             reading: Reading::default(),
@@ -311,11 +315,13 @@ impl Tab {
     }
 
     fn visible<'a>(
-        &self,
+        &'a self,
         entries: &'a [Arc<Entry>],
     ) -> impl Iterator<Item = &'a Arc<Entry>> + use<'a> {
-        let hidden = self.show_hidden;
-        entries.iter().filter(move |entry| hidden || !entry.hidden)
+        let (hidden, wanted) = (self.show_hidden, self.wanted.as_ref());
+        entries.iter().filter(move |entry| {
+            (hidden || !entry.hidden) && wanted.is_none_or(|wanted| wanted.accepts(entry))
+        })
     }
 
     pub fn is_expanded(&self, folder: &Path) -> bool {
@@ -361,6 +367,11 @@ impl Tab {
 
     pub fn set_show_hidden(&mut self, show: bool) {
         self.show_hidden = show;
+        self.rebuild();
+    }
+
+    pub fn set_wanted(&mut self, wanted: Wanted) {
+        self.wanted = Some(wanted);
         self.rebuild();
     }
 

@@ -439,13 +439,16 @@ impl AppView {
         let sorting: Sorting = self.settings.sort;
         let id = self.next_tab;
         self.next_tab += 1;
-        let state = Tab::new(
+        let mut state = Tab::new(
             id,
             place,
             self.settings.view,
             sorting,
             self.settings.show_hidden,
         );
+        if let Some(chooser) = &self.chooser {
+            state.set_wanted(chooser.choosing.wanted());
+        }
         let tab = OpenTab {
             state,
             scroll: UniformListScrollHandle::new(),
@@ -595,6 +598,10 @@ impl AppView {
     }
 
     pub(super) fn open_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if self.chooser.is_some() {
+            self.choose_path(path, window, cx);
+            return;
+        }
         let name = horreo_core::crumbs::name_of(&path);
         self.run_outside(
             move || horreo_desktop::open::default(&path),
@@ -623,6 +630,10 @@ impl AppView {
             return;
         }
         if *self.tab().state.place() == Place::Trash {
+            return;
+        }
+        if self.chooser.is_some() {
+            self.accept_choice(window, cx);
             return;
         }
         let mut files = Vec::new();

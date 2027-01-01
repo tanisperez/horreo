@@ -57,7 +57,15 @@ impl AppView {
         let folder = self.tab().state.place().folder().is_some();
         let selected = !self.tab().state.selection.is_empty() && folder;
         let mut commands = Vec::new();
+        // Another program waits for a file: the rest of the app is not there.
+        let left_out: &[&dyn Action] = match self.chooser {
+            Some(_) => &[&NewWindow, &OpenSettings, &ShowWhatsNew, &CheckForUpdates],
+            None => &[],
+        };
         let mut add = |label: String, icon, action: Box<dyn Action>| {
+            if left_out.iter().any(|one| one.partial_eq(&*action)) {
+                return;
+            }
             let keys = hint(&*action, cx).map(SharedString::from);
             commands.push(PaletteAction {
                 label,

@@ -32,6 +32,17 @@ contents:
     expand: true
     file_info:
       mode: 0644
+  # Choosing files for the other programs.
+  - src: ${HORREO_ROOT}/packaging/linux/horreo.portal
+    dst: /usr/share/xdg-desktop-portal/portals/horreo.portal
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${HORREO_ROOT}/packaging/linux/org.freedesktop.impl.portal.desktop.horreo.service
+    dst: /usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.horreo.service
+    expand: true
+    file_info:
+      mode: 0644
   - src: ${HORREO_ROOT}/packaging/icons/horreo.svg
     dst: /usr/share/icons/hicolor/scalable/apps/codes.tanis.horreo.svg
     expand: true

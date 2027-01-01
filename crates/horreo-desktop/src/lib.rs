@@ -8,6 +8,7 @@
 //! - [`open`]: other applications, and which one opens each type of file.
 //! - [`terminals`]: a terminal in a folder.
 //! - [`fardo`]: extracting and compressing with Fardo.
+//! - `portal`: choosing files for the other programs, on Linux.
 
 pub mod clipboard;
 pub mod eject;
@@ -16,6 +17,8 @@ mod entry;
 pub mod fardo;
 pub mod folders;
 pub mod open;
+#[cfg(target_os = "linux")]
+pub mod portal;
 pub mod shortcut;
 pub mod terminals;
 

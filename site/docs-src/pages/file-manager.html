@@ -38,5 +38,22 @@ $ horreo --file-manager=status
 <h2>Linux</h2>
 <p>Some browsers ask another service of the desktop to show a downloaded file, and that service still opens the previous file manager.</p>
 
+<h2 id="choose">Choosing files for other applications</h2>
+<p>On Linux, the window that opens when an application asks for a file can be the one of Hórreo, with its side bar, its views and its search. It also saves files and chooses folders.</p>
+<ul>
+    <li>In the desktop Vesper it works once Hórreo is installed.</li>
+    <li>In another desktop, the file <code>~/.config/xdg-desktop-portal/portals.conf</code> has to name it. In KDE Plasma:
+```ini
+[preferred]
+default=kde
+org.freedesktop.impl.portal.FileChooser=horreo
+```
+    The change applies after signing out and in again.</li>
+    <li>It works with the applications that ask the desktop, through xdg-desktop-portal. The ones that draw their own window do not change.</li>
+    <li>Only the files of the type that the application asks for are shown. The list next to the name changes the type.</li>
+    <li>The name also takes a whole path, such as <code>~/Documents/report.txt</code>.</li>
+    <li>Saving over a file asks first.</li>
+</ul>
+
 <h2 id="uninstall">Before uninstalling</h2>
 <p>The Windows installer and the install script give everything back. A <code>.deb</code>, an <code>.rpm</code>, an Arch package and the portable zip cannot: <code>horreo --file-manager=off</code> has to be run before removing them.</p>

@@ -8,6 +8,7 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 script=$root/site/install.sh
 app_id=codes.tanis.horreo
+portal=org.freedesktop.impl.portal.desktop.horreo
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -43,6 +44,8 @@ make_release() {
     printf '#!/bin/sh\necho "horreo %s"\necho "$@" >>"%s"\n' "$version" "$calls" >"$top/bin/horreo"
     chmod 755 "$top/bin/horreo"
     install -Dm644 "$root/packaging/linux/$app_id.desktop" "$top/share/applications/$app_id.desktop"
+    install -Dm644 "$root/packaging/linux/$portal.service" \
+        "$top/share/dbus-1/services/$portal.service"
     install -Dm644 "$root/packaging/icons/horreo.svg" \
         "$top/share/icons/hicolor/scalable/apps/$app_id.svg"
     install -m755 "$script" "$top/install.sh"
@@ -88,6 +91,8 @@ check "binary installed" test -x "$prefix/bin/horreo"
 check "binary is 0.9.1" grep -q 0.9.1 "$prefix/bin/horreo"
 check "absolute Exec" grep -q "^Exec=$prefix/bin/horreo %U" \
     "$prefix/share/applications/$app_id.desktop"
+check "absolute Exec of the portal" grep -q "^Exec=$prefix/bin/horreo --portal" \
+    "$prefix/share/dbus-1/services/$portal.service"
 check "icon installed" test -f "$prefix/share/icons/hicolor/scalable/apps/$app_id.svg"
 check "manifest records 0.9.1" grep -qx "# horreo 0.9.1" "$manifest"
 check "manifest lists the binary" grep -qx "$prefix/bin/horreo" "$manifest"

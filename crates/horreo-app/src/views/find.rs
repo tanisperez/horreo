@@ -27,9 +27,7 @@ use crate::state::filter::{DateFilter, KindFilter, positions};
 use crate::state::locale::plural;
 use crate::state::place::Place;
 use crate::theme::PaletteExt;
-use crate::theme::metrics::{
-    FIND_BAR_HEIGHT, SEARCH_TRIGGER_HEIGHT, SEARCH_TRIGGER_MIN_WINDOW, SEARCH_TRIGGER_WIDTH,
-};
+use crate::theme::metrics::{FIND_BAR_HEIGHT, SEARCH_TRIGGER_HEIGHT, SEARCH_TRIGGER_WIDTH};
 
 use super::root::AppView;
 
@@ -268,7 +266,7 @@ impl AppView {
     ) -> Option<AnyElement> {
         let find = self.tab().find.as_ref()?;
         let palette = cx.palette();
-        let narrow = f32::from(window.viewport_size().width) < SEARCH_TRIGGER_MIN_WINDOW;
+        let narrow = !self.is_wide(window);
         let weak = cx.weak_entity();
         let is_home = Some(&find.folder) == dirs::home_dir().as_ref();
         let scopes: &[bool] = if is_home { &[false] } else { &[false, true] };

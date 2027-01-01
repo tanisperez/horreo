@@ -18,6 +18,15 @@ pub const SEARCH_TRIGGER_HEIGHT: f32 = 26.0;
 /// Narrowest window with the search box in the middle. Under it the box is a button.
 pub const SEARCH_TRIGGER_MIN_WINDOW: f32 = 1080.0;
 
+/// The window that chooses files for another program: its size, its bar, and the room that its
+/// shorter title bar leaves.
+pub const CHOOSER_SIZE: (f32, f32) = (1040.0, 668.0);
+pub const CHOOSER_BAR_PADDING: f32 = 11.0;
+pub const CHOOSER_GAP: f32 = 10.0;
+pub const CHOOSER_TYPES_WIDTH: f32 = 220.0;
+pub const CHOOSER_SEARCH_MIN_WINDOW: f32 = 1000.0;
+pub const CHOOSER_PLACE_MAX: f32 = 110.0;
+
 pub const SIDEBAR_WIDTH: f32 = 216.0;
 pub const SIDEBAR_WIDTH_MIN: f32 = 168.0;
 pub const SIDEBAR_WIDTH_MAX: f32 = 360.0;
